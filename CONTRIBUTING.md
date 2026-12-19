@@ -26,6 +26,7 @@ datasets. Bug reports, OSM tagging fixes, documentation and new features are all
 | `tests/data/base_template_pro37.xml` | Network template exported by ArcGIS Pro 3.7, used by the template tests | no |
 | `tests/arcgis/smoke_test.py` | End-to-end test inside ArcGIS Pro: create, check and update | yes |
 | `tools/build_zip.py` | Builds the downloadable release ZIP | no |
+| `tools/tool_help.py`, `tools/build_help.py` | Help text of every tool and parameter, and the script that writes it to the `OSM2Network*.pyt.xml` files that ArcGIS Pro shows in the tool dialog | no |
 | `docs/user-guide.md`, `docs/images/` | Step-by-step guide and its screenshots | no |
 
 Keep `arcpy` out of every module except `arcgis_ops.py`, the toolbox and `tests/arcgis/`,
@@ -60,8 +61,10 @@ Catalog pane and choose **Refresh** to load your changes; the toolbox reloads it
 4. If you changed speeds, access or anything else that moves travel times, run
    `python tools/od_benchmark.py rebaseline` for each CSV in `benchmarks/od/` and commit the
    result (see [docs/quality-and-benchmark.md](docs/quality-and-benchmark.md)).
-5. Update `CHANGELOG.md` and the docs.
-6. Fill in the pull request template.
+5. If you added, renamed or removed a tool or parameter, update its help in `tools/tool_help.py`
+   and run `python tools/build_help.py` (the tests fail until the `.pyt.xml` files match).
+6. Update `CHANGELOG.md` and the docs.
+7. Fill in the pull request template.
 
 ## Releases
 

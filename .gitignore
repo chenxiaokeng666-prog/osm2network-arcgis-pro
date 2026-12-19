@@ -10,7 +10,6 @@ tests/data/*.pbf
 *.gdb/
 *.lock
 work/
-# ArcGIS Pro side files
-*.pyt.xml
+# ArcGIS Pro side files (the toolbox's OSM2Network*.pyt.xml help files are generated and committed)
 *.atbx.bak
 dist/

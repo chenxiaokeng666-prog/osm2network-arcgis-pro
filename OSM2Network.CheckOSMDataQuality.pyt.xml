@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xml:lang="en">
+  <Esri>
+    <CreaDate>20261219</CreaDate>
+    <CreaTime>00000000</CreaTime>
+    <ArcGISFormat>1.0</ArcGISFormat>
+    <SyncOnce>FALSE</SyncOnce>
+    <ModDate>20261219</ModDate>
+    <ModTime>00000000</ModTime>
+    <ArcGISProfile>ItemDescription</ArcGISProfile>
+  </Esri>
+  <tool name="CheckOSMDataQuality" displayname="Check OSM Data Quality" toolboxalias="osm2network" xmlns="">
+    <arcToolboxHelpPath>c:\program files\arcgis\pro\Resources\Help\gp</arcToolboxHelpPath>
+    <parameters>
+      <param name="in_osm_file" displayname="Input OSM File" type="Required" direction="Input" datatype="File" expression="in_osm_file">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The OpenStreetMap file to read: an .osm.pbf extract (for example from Geofabrik) or an .osm XML file. Start with a city or a small region; a large country takes longer and needs several GB of memory.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The OpenStreetMap file to read: an .osm.pbf extract (for example from Geofabrik) or an .osm XML file. Start with a city or a small region; a large country takes longer and needs several GB of memory.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_issues" displayname="Output Issue Points (optional)" type="Optional" direction="Output" datatype="Feature Class" expression="{out_issues}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;A point feature class for the problems found. Leave it empty to only write the report to the messages.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;A point feature class for the problems found. Leave it empty to only write the report to the messages.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_report" displayname="Output Report (optional)" type="Optional" direction="Output" datatype="File" expression="{out_report}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;A Markdown (.md) or text (.txt) file to save the report to.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;A Markdown (.md) or text (.txt) file to save the report to.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+    </parameters>
+    <summary>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Reports how complete the roads in an OpenStreetMap file are before you build a network.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</summary>
+    <usage>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;UL&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The report covers names in Arabic and English, speed limits, lanes and one-way tags per road class, islands and one-way traps, dead ends, and roads that stop just short of another road.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;It reads the OSM file only; no network dataset or extension is needed.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;Optionally writes each problem as a point (WGS 84) so you can find and fix it in OpenStreetMap, and the report as a Markdown or text file.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;/UL&gt;&lt;/DIV&gt;&lt;/DIV&gt;</usage>
+    <scriptExamples>
+      <scriptExample>
+        <title>CheckOSMDataQuality example (stand-alone script)</title>
+        <para>Checks an extract and saves the problems as points and the report as Markdown.</para>
+        <code>import arcpy
+arcpy.ImportToolbox(r"C:\GIS\osm2network-arcgis-pro\OSM2Network.pyt")
+arcpy.osm2network.CheckOSMDataQuality(
+    r"C:\GIS\AlKhobar\alkhobar.osm.pbf",
+    r"C:\GIS\AlKhobar\AlKhobar.gdb\OSM_Issues", r"C:\GIS\AlKhobar\quality.md")
+</code>
+      </scriptExample>
+    </scriptExamples>
+  </tool>
+  <dataIdInfo>
+    <idCitation>
+      <resTitle>Check OSM Data Quality</resTitle>
+    </idCitation>
+    <idPurp>Reports how complete the roads in an OpenStreetMap file are before you build a network.</idPurp>
+    <idCredit>OSM2Network contributors. Data (c) OpenStreetMap contributors, ODbL.</idCredit>
+    <searchKeys>
+      <keyword>data quality</keyword>
+      <keyword>completeness</keyword>
+      <keyword>OpenStreetMap</keyword>
+      <keyword>report</keyword>
+    </searchKeys>
+  </dataIdInfo>
+  <distInfo>
+    <distributor>
+      <distorFormat>
+        <formatName>ArcToolbox Tool</formatName>
+      </distorFormat>
+    </distributor>
+  </distInfo>
+  <mdHrLv>
+    <ScopeCd value="005" />
+  </mdHrLv>
+  <mdDateSt Sync="TRUE">20261219</mdDateSt>
+</metadata>

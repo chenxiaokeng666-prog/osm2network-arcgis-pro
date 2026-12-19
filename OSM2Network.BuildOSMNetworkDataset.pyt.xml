@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xml:lang="en">
+  <Esri>
+    <CreaDate>20261219</CreaDate>
+    <CreaTime>00000000</CreaTime>
+    <ArcGISFormat>1.0</ArcGISFormat>
+    <SyncOnce>FALSE</SyncOnce>
+    <ModDate>20261219</ModDate>
+    <ModTime>00000000</ModTime>
+    <ArcGISProfile>ItemDescription</ArcGISProfile>
+  </Esri>
+  <tool name="BuildOSMNetworkDataset" displayname="4. Build OSM Network Dataset" toolboxalias="osm2network" xmlns="">
+    <arcToolboxHelpPath>c:\program files\arcgis\pro\Resources\Help\gp</arcToolboxHelpPath>
+    <parameters>
+      <param name="in_roads" displayname="Input Roads" type="Required" direction="Input" datatype="Feature Class" expression="in_roads">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The road feature class written by Import OSM Roads. The network dataset is created in its feature dataset.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The road feature class written by Import OSM Roads. The network dataset is created in its feature dataset.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="network_name" displayname="Network Dataset Name" type="Required" direction="Input" datatype="String" expression="network_name">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The name of the network dataset. Default: OSM_ND.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The name of the network dataset. Default: OSM_ND.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_template" displayname="Save Template As (optional)" type="Optional" direction="Output" datatype="File" expression="{out_template}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;An XML file to save the network dataset template to. Optional.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;An XML file to save the network dataset template to. Optional.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="time_zone" displayname="Time Zone" type="Optional" direction="Input" datatype="String" expression="{time_zone}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The time zone of the roads, as a Windows time zone name. It is stored in the network's time zone table, so times of day in analyses (and routing services) are read in local time. Default: UTC.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The time zone of the roads, as a Windows time zone name. It is stored in the network's time zone table, so times of day in analyses (and routing services) are read in local time. Default: UTC.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_network" displayname="Output Network Dataset" type="Derived" direction="Output" datatype="Network Dataset" expression="{out_network}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The network dataset that was created and built.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The network dataset that was created and built.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+    </parameters>
+    <summary>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Creates and builds a network dataset on the imported roads with Driving, Walking and Cycling travel modes.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</summary>
+    <usage>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;UL&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The network has DriveTime, WalkTime and BikeTime costs, one-way and access restrictions, turn restrictions and barriers from OpenStreetMap, and the Driving, Walking and Cycling travel modes.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The network is built from a template that the running ArcGIS Pro exports, so it matches your Pro version. You can save that template as XML to reuse or inspect it.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;Requires the Network Analyst extension.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;/UL&gt;&lt;/DIV&gt;&lt;/DIV&gt;</usage>
+    <scriptExamples>
+      <scriptExample>
+        <title>BuildOSMNetworkDataset example (stand-alone script)</title>
+        <para>Builds the network dataset on imported roads.</para>
+        <code>import arcpy
+arcpy.ImportToolbox(r"C:\GIS\osm2network-arcgis-pro\OSM2Network.pyt")
+arcpy.CheckOutExtension("Network")
+arcpy.osm2network.BuildOSMNetworkDataset(
+    r"C:\GIS\AlKhobar\AlKhobar.gdb\OSM\Roads", "OSM_ND", time_zone="Arab Standard Time")
+</code>
+      </scriptExample>
+    </scriptExamples>
+  </tool>
+  <dataIdInfo>
+    <idCitation>
+      <resTitle>4. Build OSM Network Dataset</resTitle>
+    </idCitation>
+    <idPurp>Creates and builds a network dataset on the imported roads with Driving, Walking and Cycling travel modes.</idPurp>
+    <idCredit>OSM2Network contributors. Data (c) OpenStreetMap contributors, ODbL.</idCredit>
+    <searchKeys>
+      <keyword>build</keyword>
+      <keyword>network dataset</keyword>
+      <keyword>travel modes</keyword>
+    </searchKeys>
+  </dataIdInfo>
+  <distInfo>
+    <distributor>
+      <distorFormat>
+        <formatName>ArcToolbox Tool</formatName>
+      </distorFormat>
+    </distributor>
+  </distInfo>
+  <mdHrLv>
+    <ScopeCd value="005" />
+  </mdHrLv>
+  <mdDateSt Sync="TRUE">20261219</mdDateSt>
+</metadata>

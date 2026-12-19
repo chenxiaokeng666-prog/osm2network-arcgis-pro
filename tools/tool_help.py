@@ -1,0 +1,341 @@
+"""Help text for every tool and parameter of OSM2Network.pyt.
+
+ArcGIS Pro shows this text in the tool dialog (the (i) icon next to the tool
+and next to each parameter) and on the tool's help page. tools/build_help.py
+turns it into the OSM2Network.<Tool>.pyt.xml files next to the toolbox.
+
+Each tool has: summary, usage (list of paragraphs), tags, params
+({name: (dialog help, Python help)}; when the Python help is None the dialog
+help is used for both) and examples ([(title, description, code)]).
+Plain text only; a blank line starts a new paragraph.
+"""
+
+TOOLBOX = {
+    "summary": "Build ArcGIS Pro network datasets with Driving, Walking and Cycling travel modes "
+               "from OpenStreetMap data, check them, update them from newer data and publish them "
+               "as routing services.",
+    "tags": ["OpenStreetMap", "OSM", "network dataset", "Network Analyst", "routing", "travel modes"],
+}
+
+_IMPORT = (
+    'import arcpy\n'
+    'arcpy.ImportToolbox(r"C:\\GIS\\osm2network-arcgis-pro\\OSM2Network.pyt")\n'
+)
+
+_OSM_FILE = ("The OpenStreetMap file to read: an .osm.pbf extract (for example from Geofabrik) or an "
+             ".osm XML file. Start with a city or a small region; a large country takes longer and "
+             "needs several GB of memory.", None)
+_KEEP = ("Keep only the largest connected network for each travel mode. When checked (the default), "
+         "roads that a travel mode cannot reach from the main network (islands and one-way traps) are "
+         "closed to that mode, so any two points open to it can reach each other and routes do not "
+         "fail. Uncheck it to keep every road open as tagged in OpenStreetMap.",
+         "Boolean. True (default) closes, per travel mode, the roads outside its largest strongly "
+         "connected network. False keeps every road as tagged.")
+_PROFILE = ("The car speed profile used where a road has no usable maxspeed tag. Generic uses default "
+            "speeds per road class adapted from the OSRM car profile; Saudi Arabia uses speeds typical "
+            "of Saudi roads. Tagged speed limits always take precedence.",
+            "String. One of the profile names in the dialog list, for example \"Generic\" (default) or "
+            "\"Saudi Arabia\".")
+_TZ = ("The time zone of the roads, as a Windows time zone name. It is stored in the network's time "
+       "zone table, so times of day in analyses (and routing services) are read in local time. "
+       "Default: UTC.", None)
+_GDB = ("An existing file geodatabase to write to. Create one first in the Catalog pane "
+        "(right-click a folder > New > File Geodatabase).", None)
+_FDS = ("The feature dataset that holds the roads and the network dataset. Default: OSM.", None)
+_SR = ("The projected coordinate system of the feature dataset. Leave it empty to use the UTM zone at "
+       "the center of the data, which gives correct lengths in meters.",
+       "Spatial reference. None (default) picks the UTM zone at the center of the data.")
+_OVERWRITE = ("Delete and recreate the feature dataset if it already exists. When unchecked (the "
+              "default), the tool stops instead of replacing existing data.", None)
+_ND_NAME = ("The name of the network dataset. Default: OSM_ND.", None)
+
+TOOLS = {
+    "CreateOSMNetworkDataset": {
+        "summary": "Creates a ready-to-use network dataset with Driving, Walking and Cycling travel "
+                   "modes from an OpenStreetMap file, in one step.",
+        "usage": [
+            "This tool runs Import OSM Roads, Add OSM Attribute Indexes and Build OSM Network Dataset "
+            "in one go. Use the tools in the Step by step toolset if you want to inspect or change the "
+            "roads before the network is built.",
+            "The result is a feature dataset (default OSM) with a Roads feature class, turn and "
+            "barrier feature classes, and a network dataset (default OSM_ND) with DriveTime, WalkTime "
+            "and BikeTime costs, one-way and access restrictions, and the Driving, Walking and Cycling "
+            "travel modes.",
+            "The network is built from a template that the running ArcGIS Pro exports, so it matches "
+            "your Pro version.",
+            "Requires the Network Analyst extension.",
+            "The network is derived from OpenStreetMap data: keep the attribution "
+            "\"(c) OpenStreetMap contributors\" on maps, layouts and services that use it.",
+        ],
+        "tags": ["create", "build", "network dataset", "OpenStreetMap"],
+        "params": {
+            "in_osm_file": _OSM_FILE,
+            "out_gdb": _GDB,
+            "feature_dataset": _FDS,
+            "network_name": _ND_NAME,
+            "spatial_reference": _SR,
+            "overwrite": _OVERWRITE,
+            "keep_connected": _KEEP,
+            "time_zone": _TZ,
+            "out_network": ("The network dataset that was created and built.", None),
+            "speed_profile": _PROFILE,
+        },
+        "examples": [(
+            "CreateOSMNetworkDataset example (stand-alone script)",
+            "Creates a network dataset from an OSM extract in an existing file geodatabase.",
+            _IMPORT + 'arcpy.CheckOutExtension("Network")\n'
+            'arcpy.osm2network.CreateOSMNetworkDataset(\n'
+            '    r"C:\\GIS\\AlKhobar\\alkhobar.osm.pbf", r"C:\\GIS\\AlKhobar\\AlKhobar.gdb",\n'
+            '    "OSM", "OSM_ND", time_zone="Arab Standard Time", speed_profile="Saudi Arabia")\n',
+        )],
+    },
+    "UpdateOSMNetworkDataset": {
+        "summary": "Reloads the roads of a network dataset made by this toolbox from a newer "
+                   "OpenStreetMap file and rebuilds it.",
+        "usage": [
+            "The network dataset keeps its name, attributes, travel modes and feature class names, "
+            "so maps, layers and services that use it keep working.",
+            "Stop any service that uses the network before you run the tool: the roads are replaced "
+            "and the network is rebuilt in place.",
+            "Use an OSM file that covers the same area as the original one.",
+            "Requires the Network Analyst extension.",
+        ],
+        "tags": ["update", "refresh", "network dataset", "OpenStreetMap"],
+        "params": {
+            "in_network": ("A network dataset created by Create OSM Network Dataset or Build OSM "
+                           "Network Dataset.", None),
+            "in_osm_file": ("The newer OpenStreetMap file (.osm.pbf or .osm) to load the roads from.",
+                            None),
+            "keep_connected": _KEEP,
+            "out_network": ("The updated network dataset.", None),
+            "speed_profile": _PROFILE,
+        },
+        "examples": [(
+            "UpdateOSMNetworkDataset example (stand-alone script)",
+            "Reloads the roads from a newer extract and rebuilds the network.",
+            _IMPORT + 'arcpy.CheckOutExtension("Network")\n'
+            'arcpy.osm2network.UpdateOSMNetworkDataset(\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM\\OSM_ND", r"C:\\GIS\\AlKhobar\\alkhobar-new.osm.pbf")\n',
+        )],
+    },
+    "CheckOSMNetwork": {
+        "summary": "Solves random routes with each travel mode and reports how many succeed.",
+        "usage": [
+            "Use it after you create or update a network to confirm that it routes. The messages list "
+            "the routes solved out of the routes tried for Driving, Walking and Cycling.",
+            "Start and end points are picked at random on roads open to each travel mode; the same "
+            "random seed picks the same points, so results can be compared between runs.",
+            "Optionally saves the solved routes as a line feature class so you can view them on a map.",
+            "Requires the Network Analyst extension.",
+        ],
+        "tags": ["check", "validate", "route", "test"],
+        "params": {
+            "in_network": ("The network dataset to check.", None),
+            "pairs": ("How many random routes to solve for each travel mode (1 to 10000). Default: 50.",
+                      None),
+            "seed": ("The random seed that picks the start and end points. The same seed gives the "
+                     "same points. Default: 42.", None),
+            "out_routes": ("A feature class to save the solved routes to. Leave it empty to only "
+                           "report the counts.", None),
+        },
+        "examples": [(
+            "CheckOSMNetwork example (stand-alone script)",
+            "Solves 100 random routes per travel mode and saves them.",
+            _IMPORT + 'arcpy.CheckOutExtension("Network")\n'
+            'arcpy.osm2network.CheckOSMNetwork(\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM\\OSM_ND", 100, 42,\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\CheckRoutes")\n',
+        )],
+    },
+    "CheckOSMDataQuality": {
+        "summary": "Reports how complete the roads in an OpenStreetMap file are before you build a "
+                   "network.",
+        "usage": [
+            "The report covers names in Arabic and English, speed limits, lanes and one-way tags per "
+            "road class, islands and one-way traps, dead ends, and roads that stop just short of "
+            "another road.",
+            "It reads the OSM file only; no network dataset or extension is needed.",
+            "Optionally writes each problem as a point (WGS 84) so you can find and fix it in "
+            "OpenStreetMap, and the report as a Markdown or text file.",
+        ],
+        "tags": ["data quality", "completeness", "OpenStreetMap", "report"],
+        "params": {
+            "in_osm_file": _OSM_FILE,
+            "out_issues": ("A point feature class for the problems found. Leave it empty to only "
+                           "write the report to the messages.", None),
+            "out_report": ("A Markdown (.md) or text (.txt) file to save the report to.", None),
+        },
+        "examples": [(
+            "CheckOSMDataQuality example (stand-alone script)",
+            "Checks an extract and saves the problems as points and the report as Markdown.",
+            _IMPORT +
+            'arcpy.osm2network.CheckOSMDataQuality(\n'
+            '    r"C:\\GIS\\AlKhobar\\alkhobar.osm.pbf",\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM_Issues", r"C:\\GIS\\AlKhobar\\quality.md")\n',
+        )],
+    },
+    "DownloadOSMExtract": {
+        "summary": "Downloads an OpenStreetMap extract (.osm.pbf) from a URL.",
+        "usage": [
+            "Get the link of a country or region extract from a site such as Geofabrik "
+            "(download.geofabrik.de). The default URL is the small Monaco extract, useful for a "
+            "first test.",
+            "This is the only tool that opens a network connection; it connects only to the URL you "
+            "enter.",
+            "Large extracts take a while to download. To work on one city, clip a country extract "
+            "with osmium first (see the user guide).",
+        ],
+        "tags": ["download", "Geofabrik", "extract", "OpenStreetMap"],
+        "params": {
+            "url": ("The address of the extract. It must start with https:// or http://.", None),
+            "out_file": ("Where to save the downloaded file (.osm.pbf).", None),
+        },
+        "examples": [(
+            "DownloadOSMExtract example (stand-alone script)",
+            "Downloads the Monaco extract from Geofabrik.",
+            _IMPORT +
+            'arcpy.osm2network.DownloadOSMExtract(\n'
+            '    "https://download.geofabrik.de/europe/monaco-latest.osm.pbf",\n'
+            '    r"C:\\GIS\\Monaco\\monaco.osm.pbf")\n',
+        )],
+    },
+    "ImportOSMRoads": {
+        "summary": "Reads an OpenStreetMap file and writes a road feature class with access, "
+                   "direction and travel-time fields.",
+        "usage": [
+            "Keeps the ways that cars, pedestrians or bicycles can use, splits them at every "
+            "intersection and writes them to a Roads feature class in a new feature dataset. Turn "
+            "restrictions and barriers are written next to it.",
+            "Reads .osm.pbf and .osm files with built-in readers; nothing has to be installed in "
+            "ArcGIS Pro.",
+            "Next, run Add OSM Attribute Indexes and Build OSM Network Dataset, or use Create OSM "
+            "Network Dataset to do all steps at once.",
+        ],
+        "tags": ["import", "roads", "OpenStreetMap", "pbf"],
+        "params": {
+            "in_osm_file": _OSM_FILE,
+            "out_gdb": _GDB,
+            "feature_dataset": _FDS,
+            "spatial_reference": _SR,
+            "overwrite": _OVERWRITE,
+            "keep_connected": _KEEP,
+            "out_roads": ("The road feature class that was written.", None),
+            "speed_profile": _PROFILE,
+        },
+        "examples": [(
+            "ImportOSMRoads example (stand-alone script)",
+            "Imports the roads of an extract into a file geodatabase.",
+            _IMPORT +
+            'arcpy.osm2network.ImportOSMRoads(\n'
+            '    r"C:\\GIS\\AlKhobar\\alkhobar.osm.pbf", r"C:\\GIS\\AlKhobar\\AlKhobar.gdb", "OSM")\n',
+        )],
+    },
+    "AddOSMAttributeIndexes": {
+        "summary": "Adds attribute indexes to the road fields that the network reads, which speeds "
+                   "up the build.",
+        "usage": [
+            "Indexes the highway, one-way and access fields of a road feature class written by "
+            "Import OSM Roads.",
+            "Run it before Build OSM Network Dataset.",
+        ],
+        "tags": ["index", "roads", "performance"],
+        "params": {
+            "in_roads": ("The road feature class written by Import OSM Roads.", None),
+            "out_roads": ("The same road feature class, with the indexes added.", None),
+        },
+        "examples": [(
+            "AddOSMAttributeIndexes example (stand-alone script)",
+            "Adds the indexes to the imported roads.",
+            _IMPORT +
+            'arcpy.osm2network.AddOSMAttributeIndexes(r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM\\Roads")\n',
+        )],
+    },
+    "BuildOSMNetworkDataset": {
+        "summary": "Creates and builds a network dataset on the imported roads with Driving, Walking "
+                   "and Cycling travel modes.",
+        "usage": [
+            "The network has DriveTime, WalkTime and BikeTime costs, one-way and access "
+            "restrictions, turn restrictions and barriers from OpenStreetMap, and the Driving, "
+            "Walking and Cycling travel modes.",
+            "The network is built from a template that the running ArcGIS Pro exports, so it matches "
+            "your Pro version. You can save that template as XML to reuse or inspect it.",
+            "Requires the Network Analyst extension.",
+        ],
+        "tags": ["build", "network dataset", "travel modes"],
+        "params": {
+            "in_roads": ("The road feature class written by Import OSM Roads. The network dataset is "
+                         "created in its feature dataset.", None),
+            "network_name": _ND_NAME,
+            "out_template": ("An XML file to save the network dataset template to. Optional.", None),
+            "time_zone": _TZ,
+            "out_network": ("The network dataset that was created and built.", None),
+        },
+        "examples": [(
+            "BuildOSMNetworkDataset example (stand-alone script)",
+            "Builds the network dataset on imported roads.",
+            _IMPORT + 'arcpy.CheckOutExtension("Network")\n'
+            'arcpy.osm2network.BuildOSMNetworkDataset(\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM\\Roads", "OSM_ND", time_zone="Arab Standard Time")\n',
+        )],
+    },
+    "PublishOSMRoutingServices": {
+        "summary": "Publishes a network dataset made by this toolbox as ArcGIS Enterprise routing "
+                   "services, or writes a service definition (.sd) with network analysis.",
+        "usage": [
+            "The tool first checks that the network dataset meets what ArcGIS Enterprise needs and "
+            "reports any problem.",
+            "ArcGIS Enterprise routing services: publishes the standard routing services of your "
+            "portal (Route, Closest Facility, Service Area, OD Cost Matrix, Location-Allocation, "
+            "Vehicle Routing Problem and the routing utilities) with the portal's Publish Routing "
+            "Services task, and registers them as the portal's Directions and Routing utility "
+            "services. Requires ArcGIS Enterprise 11.0 or later and a folder data store that the "
+            "server can read.",
+            "Without the portal details the tool publishes nothing: it writes the request and the "
+            "steps to do in the portal to the output folder.",
+            "Service definition: writes an .sd of a map service with the network analysis capability "
+            "that you can upload to any ArcGIS Server site with Network Analyst. Nothing signs in to "
+            "a portal.",
+            "The password is used only for this run and is not saved in the report.",
+            "Requires the Network Analyst extension.",
+        ],
+        "tags": ["publish", "routing services", "ArcGIS Enterprise", "NAServer", "service definition"],
+        "params": {
+            "in_network": ("The network dataset to publish, made by this toolbox.", None),
+            "publish_mode": ("ArcGIS Enterprise routing services publishes to your portal; Service "
+                             "definition with network analysis (.sd) writes a file to upload "
+                             "yourself.", None),
+            "out_folder": ("The folder for the report, the publishing request and, in Service "
+                           "definition mode, the .sd file.", None),
+            "portal_url": ("The address of your portal, for example https://gis.example.com/portal. "
+                           "Leave the ArcGIS Enterprise settings empty to only write the request and "
+                           "the steps.", None),
+            "server_url": ("The address of the federated server that hosts the services, for example "
+                           "https://gis.example.com/server.", None),
+            "username": ("A portal account with administrator or publisher privileges.", None),
+            "password": ("The password of the account. It is not saved.", None),
+            "datastore_id": ("The item ID of the folder data store registered with the server that "
+                             "holds the network's geodatabase.", None),
+            "datastore_folder": ("The folder of that data store, as seen from this computer. Needed "
+                                 "only to copy the geodatabase there.", None),
+            "copy_data": ("Copy the network's file geodatabase into the data store folder before "
+                          "publishing. Default: unchecked.", None),
+            "network_path": ("The path of the network dataset inside the data store, starting with "
+                             "/, for example /AlKhobar.gdb/OSM/OSM_ND.", None),
+            "service_folder": ("The server folder for the services. Default: Routing.", None),
+            "solvers": ("The routing services to publish. Default: all of them.", None),
+            "service_name": ("The name of the map service in the .sd file. Default: OSM_Routing.",
+                             None),
+            "out_file": ("The report (Enterprise mode) or the .sd file (Service definition mode).",
+                         None),
+        },
+        "examples": [(
+            "PublishOSMRoutingServices example (stand-alone script)",
+            "Writes a service definition with network analysis to upload to an ArcGIS Server site.",
+            _IMPORT + 'arcpy.CheckOutExtension("Network")\n'
+            'arcpy.osm2network.PublishOSMRoutingServices(\n'
+            '    r"C:\\GIS\\AlKhobar\\AlKhobar.gdb\\OSM\\OSM_ND",\n'
+            '    "Service definition with network analysis (.sd)", r"C:\\GIS\\AlKhobar\\publish",\n'
+            '    service_name="OSM_Routing")\n',
+        )],
+    },
+}

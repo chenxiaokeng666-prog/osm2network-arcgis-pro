@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xml:lang="en">
+  <Esri>
+    <CreaDate>20261219</CreaDate>
+    <CreaTime>00000000</CreaTime>
+    <ArcGISFormat>1.0</ArcGISFormat>
+    <SyncOnce>FALSE</SyncOnce>
+    <ModDate>20261219</ModDate>
+    <ModTime>00000000</ModTime>
+    <ArcGISProfile>ItemDescription</ArcGISProfile>
+  </Esri>
+  <toolbox name="OSM2Network" alias="osm2network">
+    <arcToolboxHelpPath>c:\program files\arcgis\pro\Resources\Help\gp</arcToolboxHelpPath>
+    <toolsets />
+  </toolbox>
+  <dataIdInfo>
+    <idCitation>
+      <resTitle>OSM2Network</resTitle>
+    </idCitation>
+    <idPurp>Build ArcGIS Pro network datasets with Driving, Walking and Cycling travel modes from OpenStreetMap data, check them, update them from newer data and publish them as routing services.</idPurp>
+    <idCredit>OSM2Network contributors. Data (c) OpenStreetMap contributors, ODbL.</idCredit>
+    <searchKeys>
+      <keyword>OpenStreetMap</keyword>
+      <keyword>OSM</keyword>
+      <keyword>network dataset</keyword>
+      <keyword>Network Analyst</keyword>
+      <keyword>routing</keyword>
+      <keyword>travel modes</keyword>
+    </searchKeys>
+  </dataIdInfo>
+  <distInfo>
+    <distributor>
+      <distorFormat>
+        <formatName>ArcToolbox Toolbox</formatName>
+      </distorFormat>
+    </distributor>
+  </distInfo>
+  <mdHrLv>
+    <ScopeCd value="005" />
+  </mdHrLv>
+  <mdDateSt Sync="TRUE">20261219</mdDateSt>
+</metadata>

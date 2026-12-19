@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xml:lang="en">
+  <Esri>
+    <CreaDate>20261219</CreaDate>
+    <CreaTime>00000000</CreaTime>
+    <ArcGISFormat>1.0</ArcGISFormat>
+    <SyncOnce>FALSE</SyncOnce>
+    <ModDate>20261219</ModDate>
+    <ModTime>00000000</ModTime>
+    <ArcGISProfile>ItemDescription</ArcGISProfile>
+  </Esri>
+  <tool name="CreateOSMNetworkDataset" displayname="Create OSM Network Dataset" toolboxalias="osm2network" xmlns="">
+    <arcToolboxHelpPath>c:\program files\arcgis\pro\Resources\Help\gp</arcToolboxHelpPath>
+    <parameters>
+      <param name="in_osm_file" displayname="Input OSM File" type="Required" direction="Input" datatype="File" expression="in_osm_file">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The OpenStreetMap file to read: an .osm.pbf extract (for example from Geofabrik) or an .osm XML file. Start with a city or a small region; a large country takes longer and needs several GB of memory.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The OpenStreetMap file to read: an .osm.pbf extract (for example from Geofabrik) or an .osm XML file. Start with a city or a small region; a large country takes longer and needs several GB of memory.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_gdb" displayname="Output File Geodatabase" type="Required" direction="Input" datatype="Workspace" expression="out_gdb">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;An existing file geodatabase to write to. Create one first in the Catalog pane (right-click a folder &amp;gt; New &amp;gt; File Geodatabase).&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;An existing file geodatabase to write to. Create one first in the Catalog pane (right-click a folder &amp;gt; New &amp;gt; File Geodatabase).&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="feature_dataset" displayname="Feature Dataset Name" type="Required" direction="Input" datatype="String" expression="feature_dataset">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The feature dataset that holds the roads and the network dataset. Default: OSM.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The feature dataset that holds the roads and the network dataset. Default: OSM.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="network_name" displayname="Network Dataset Name" type="Required" direction="Input" datatype="String" expression="network_name">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The name of the network dataset. Default: OSM_ND.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The name of the network dataset. Default: OSM_ND.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="spatial_reference" displayname="Coordinate System" type="Optional" direction="Input" datatype="Spatial Reference" expression="{spatial_reference}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The projected coordinate system of the feature dataset. Leave it empty to use the UTM zone at the center of the data, which gives correct lengths in meters.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Spatial reference. None (default) picks the UTM zone at the center of the data.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="overwrite" displayname="Overwrite Existing Feature Dataset" type="Optional" direction="Input" datatype="Boolean" expression="{overwrite}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Delete and recreate the feature dataset if it already exists. When unchecked (the default), the tool stops instead of replacing existing data.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Delete and recreate the feature dataset if it already exists. When unchecked (the default), the tool stops instead of replacing existing data.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="keep_connected" displayname="Keep Only the Largest Connected Network" type="Optional" direction="Input" datatype="Boolean" expression="{keep_connected}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Keep only the largest connected network for each travel mode. When checked (the default), roads that a travel mode cannot reach from the main network (islands and one-way traps) are closed to that mode, so any two points open to it can reach each other and routes do not fail. Uncheck it to keep every road open as tagged in OpenStreetMap.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Boolean. True (default) closes, per travel mode, the roads outside its largest strongly connected network. False keeps every road as tagged.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="time_zone" displayname="Time Zone" type="Optional" direction="Input" datatype="String" expression="{time_zone}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The time zone of the roads, as a Windows time zone name. It is stored in the network's time zone table, so times of day in analyses (and routing services) are read in local time. Default: UTC.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The time zone of the roads, as a Windows time zone name. It is stored in the network's time zone table, so times of day in analyses (and routing services) are read in local time. Default: UTC.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="out_network" displayname="Output Network Dataset" type="Derived" direction="Output" datatype="Network Dataset" expression="{out_network}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The network dataset that was created and built.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The network dataset that was created and built.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+      <param name="speed_profile" displayname="Car Speed Profile" type="Optional" direction="Input" datatype="String" expression="{speed_profile}">
+        <dialogReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;The car speed profile used where a road has no usable maxspeed tag. Generic uses default speeds per road class adapted from the OSRM car profile; Saudi Arabia uses speeds typical of Saudi roads. Tagged speed limits always take precedence.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</dialogReference>
+        <pythonReference>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;String. One of the profile names in the dialog list, for example "Generic" (default) or "Saudi Arabia".&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</pythonReference>
+      </param>
+    </parameters>
+    <summary>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;P&gt;&lt;SPAN&gt;Creates a ready-to-use network dataset with Driving, Walking and Cycling travel modes from an OpenStreetMap file, in one step.&lt;/SPAN&gt;&lt;/P&gt;&lt;/DIV&gt;&lt;/DIV&gt;</summary>
+    <usage>&lt;DIV STYLE="text-align:Left;"&gt;&lt;DIV&gt;&lt;UL&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;This tool runs Import OSM Roads, Add OSM Attribute Indexes and Build OSM Network Dataset in one go. Use the tools in the Step by step toolset if you want to inspect or change the roads before the network is built.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The result is a feature dataset (default OSM) with a Roads feature class, turn and barrier feature classes, and a network dataset (default OSM_ND) with DriveTime, WalkTime and BikeTime costs, one-way and access restrictions, and the Driving, Walking and Cycling travel modes.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The network is built from a template that the running ArcGIS Pro exports, so it matches your Pro version.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;Requires the Network Analyst extension.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;LI&gt;&lt;P&gt;&lt;SPAN&gt;The network is derived from OpenStreetMap data: keep the attribution "(c) OpenStreetMap contributors" on maps, layouts and services that use it.&lt;/SPAN&gt;&lt;/P&gt;&lt;/LI&gt;&lt;/UL&gt;&lt;/DIV&gt;&lt;/DIV&gt;</usage>
+    <scriptExamples>
+      <scriptExample>
+        <title>CreateOSMNetworkDataset example (stand-alone script)</title>
+        <para>Creates a network dataset from an OSM extract in an existing file geodatabase.</para>
+        <code>import arcpy
+arcpy.ImportToolbox(r"C:\GIS\osm2network-arcgis-pro\OSM2Network.pyt")
+arcpy.CheckOutExtension("Network")
+arcpy.osm2network.CreateOSMNetworkDataset(
+    r"C:\GIS\AlKhobar\alkhobar.osm.pbf", r"C:\GIS\AlKhobar\AlKhobar.gdb",
+    "OSM", "OSM_ND", time_zone="Arab Standard Time", speed_profile="Saudi Arabia")
+</code>
+      </scriptExample>
+    </scriptExamples>
+  </tool>
+  <dataIdInfo>
+    <idCitation>
+      <resTitle>Create OSM Network Dataset</resTitle>
+    </idCitation>
+    <idPurp>Creates a ready-to-use network dataset with Driving, Walking and Cycling travel modes from an OpenStreetMap file, in one step.</idPurp>
+    <idCredit>OSM2Network contributors. Data (c) OpenStreetMap contributors, ODbL.</idCredit>
+    <searchKeys>
+      <keyword>create</keyword>
+      <keyword>build</keyword>
+      <keyword>network dataset</keyword>
+      <keyword>OpenStreetMap</keyword>
+    </searchKeys>
+  </dataIdInfo>
+  <distInfo>
+    <distributor>
+      <distorFormat>
+        <formatName>ArcToolbox Tool</formatName>
+      </distorFormat>
+    </distributor>
+  </distInfo>
+  <mdHrLv>
+    <ScopeCd value="005" />
+  </mdHrLv>
+  <mdDateSt Sync="TRUE">20261219</mdDateSt>
+</metadata>

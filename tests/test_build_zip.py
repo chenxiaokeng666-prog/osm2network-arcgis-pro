@@ -17,7 +17,9 @@ def test_zip_has_toolbox_and_package(tmp_path):
     for need in ("OSM2Network.pyt", "osm2network/__init__.py", "osm2network/arcgis_ops.py",
                  "osm2network/pbf.py", "README.md", "LICENSE", "docs/user-guide.md"):
         assert need in rel, need
-    assert not [n for n in rel if n.startswith("tests/") or n.endswith((".pyc", ".pyt.xml"))]
+    assert "OSM2Network.pyt.xml" in rel and "OSM2Network.CreateOSMNetworkDataset.pyt.xml" in rel
+    assert not [n for n in rel if n.startswith("tests/") or n.endswith(".pyc")]
+    assert not [n for n in rel if n.endswith(".pyt.xml") and "/" in n]
 
 
 def test_zip_is_reproducible(tmp_path):

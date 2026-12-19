@@ -4,8 +4,10 @@
 
 Writes <out_dir>/osm2network-arcgis-pro-<version>.zip (default out_dir: dist).
 The ZIP holds one folder with the toolbox, its Python package and the docs;
-unzip it anywhere and add OSM2Network.pyt to ArcGIS Pro. Standard library only.
+unzip it anywhere and add OSM2Network.pyt to ArcGIS Pro. The OSM2Network*.pyt.xml
+files next to the toolbox hold the tool help. Standard library only.
 """
+import glob
 import os
 import re
 import sys
@@ -15,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["OSM2Network.pyt", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE"]
 DIRS = ["osm2network", "docs"]
 SKIP_DIRS = {"__pycache__"}
-SKIP_EXT = {".pyc", ".xml"}  # .pyt.xml side files written by ArcGIS Pro
+SKIP_EXT = {".pyc", ".xml"}  # .pyt.xml side files written by ArcGIS Pro inside the folders
 
 
 def version():
@@ -26,6 +28,8 @@ def version():
 def members():
     """Relative paths that go into the ZIP, sorted."""
     out = [f for f in FILES if os.path.exists(os.path.join(ROOT, f))]
+    # tool help shown in ArcGIS Pro, written by tools/build_help.py
+    out += [os.path.basename(f) for f in glob.glob(os.path.join(ROOT, "OSM2Network*.pyt.xml"))]
     for d in DIRS:
         for root, dirs, files in os.walk(os.path.join(ROOT, d)):
             dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)

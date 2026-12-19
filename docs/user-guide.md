@@ -79,6 +79,11 @@ breaks the toolbox.
 | **Check OSM Network** | Solve random test routes and report how many succeed |
 | **Step by step** > 1 to 4 | Run the same process one stage at a time |
 
+Every tool has built-in help, like the ArcGIS Pro system tools: in a tool's dialog, hover over
+or click the **(i)** icon next to the tool name or next to a parameter to read what it does, its
+default and how to use it. Keep the `OSM2Network*.pyt.xml` files next to `OSM2Network.pyt`: they
+hold that help.
+
 To add the toolbox to every new project, right-click it in Catalog and choose
 **Add To All New Projects**.
 

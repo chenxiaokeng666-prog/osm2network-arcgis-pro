@@ -11,6 +11,11 @@ All notable changes are listed here. The format follows
   "no releases or repo not found" while the repository is private.
 
 ### Added
+- Built-in help for every tool and parameter, shown in the tool dialog like the ArcGIS Pro system
+  tools: summary, usage notes, a description of each parameter, a Python example and tags. The
+  text lives in `tools/tool_help.py`; `python tools/build_help.py` writes the
+  `OSM2Network*.pyt.xml` files, which ship in the release ZIP. A test fails when a tool or
+  parameter has no help or the files are out of date.
 - **Check OSM Data Quality** tool and `osm2network/quality.py`: coverage of names (Arabic and
   English), maxspeed, lanes and one-way tags per road class, islands and one-way traps per travel
   mode, dead ends and near misses, with issue points to fix in OSM.
