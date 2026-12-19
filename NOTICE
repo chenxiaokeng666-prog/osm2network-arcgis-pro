@@ -1,0 +1,20 @@
+OSM2Network for ArcGIS Pro
+Copyright 2026 OSM2Network contributors
+
+The source code is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Data
+- tests/data/amsterdam-centre-roads.osm.pbf, benchmarks/od/*.csv and the maps in
+  docs/images are derived from OpenStreetMap data, (c) OpenStreetMap contributors,
+  available under the Open Database License 1.0:
+  https://www.openstreetmap.org/copyright
+- tests/data/*.osm are small hand-made files for the tests, not OpenStreetMap data.
+- Networks you build with this toolbox are derived from OpenStreetMap data: keep the
+  attribution "(c) OpenStreetMap contributors" wherever you share or publish them.
+
+Credits
+- Default road speeds and junction delays are adapted from the OSRM car profile
+  (https://github.com/Project-OSRM/osrm-backend, BSD-2-Clause); no OSRM code is included.
+
+ArcGIS and ArcGIS Pro are trademarks of Esri. This project is not affiliated with or
+endorsed by Esri.

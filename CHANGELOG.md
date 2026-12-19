@@ -6,11 +6,18 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Removed
+- Spec Kit scaffolding (`.specify/`, `.claude/`): local tooling, not part of the project.
+
 ### Fixed
 - The Release badge in the README is static again (v0.1.1): the automatic badge showed
   "no releases or repo not found" while the repository is private.
 
 ### Added
+- `NOTICE` with the data licences (OpenStreetMap, ODbL) and credits; shipped in the release ZIP.
+- `tools/check_public.py`, run by CI on every pull request, fails when files or commit messages
+  contain private details (AI session links, private IP addresses, home folders).
+- `CLAUDE.md` with the rules for AI coding assistants working on this public repository.
 - Built-in help for every tool and parameter, shown in the tool dialog like the ArcGIS Pro system
   tools: summary, usage notes, a description of each parameter, a Python example and tags. The
   text lives in `tools/tool_help.py`; `python tools/build_help.py` writes the

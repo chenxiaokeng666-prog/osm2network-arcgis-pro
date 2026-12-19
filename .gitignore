@@ -13,3 +13,6 @@ work/
 # ArcGIS Pro side files (the toolbox's OSM2Network*.pyt.xml help files are generated and committed)
 *.atbx.bak
 dist/
+# local AI-assistant tooling (not part of the project)
+.claude/
+.specify/

@@ -32,3 +32,20 @@ jobs:
         run: ruff check .
       - name: Unit tests
         run: pytest -v
+
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check files and commit messages for private details
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE" ]; then python tools/check_public.py "$BASE" "$HEAD"; else python tools/check_public.py; fi

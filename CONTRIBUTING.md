@@ -26,6 +26,7 @@ datasets. Bug reports, OSM tagging fixes, documentation and new features are all
 | `tests/data/base_template_pro37.xml` | Network template exported by ArcGIS Pro 3.7, used by the template tests | no |
 | `tests/arcgis/smoke_test.py` | End-to-end test inside ArcGIS Pro: create, check and update | yes |
 | `tools/build_zip.py` | Builds the downloadable release ZIP | no |
+| `tools/check_public.py` | Checks files and commit messages for private details (run by CI) | no |
 | `tools/tool_help.py`, `tools/build_help.py` | Help text of every tool and parameter, and the script that writes it to the `OSM2Network*.pyt.xml` files that ArcGIS Pro shows in the tool dialog | no |
 | `docs/user-guide.md`, `docs/images/` | Step-by-step guide and its screenshots | no |
 
@@ -90,7 +91,12 @@ Run `python tools/build_zip.py` to build the same ZIP locally in `dist/`.
 ## Privacy
 
 Never commit or attach portal URLs, user names, host names, IP addresses, licence information or
-non-public data, including in screenshots and logs.
+non-public data, including in screenshots, logs, commit messages and pull requests. CI runs
+`python tools/check_public.py` on the files and on the commit messages of every pull request;
+run it yourself before you push.
+
+Only add data that may be redistributed: code is Apache-2.0, and OpenStreetMap-derived data is
+ODbL (see [NOTICE](NOTICE)). Do not add figures copied from commercial services.
 
 ## Code of conduct
 
