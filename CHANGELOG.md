@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Tests and CI use the roads of central Amsterdam (`tests/data/amsterdam-centre-roads.osm.pbf`,
+  1 MB, committed) instead of downloading the Monaco extract. Amsterdam had the most complete road
+  tags of eight cities compared. New tests check every edge against the tags of its OSM way
+  (access per mode, one-way and contraflow cycling, maxspeed, travel times).
+
 ## [0.1.0] - 2026-12-19
 
 First release.

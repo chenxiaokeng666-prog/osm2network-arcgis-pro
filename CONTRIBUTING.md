@@ -38,8 +38,6 @@ You do not need ArcGIS Pro for most changes.
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install numpy pytest ruff osmium
-curl -fsSL -o tests/data/monaco.osm.pbf \
-  https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
 ruff check .
 pytest
 ```
@@ -47,7 +45,7 @@ pytest
 To test inside ArcGIS Pro (needs the Network Analyst extension), from a command prompt:
 
 ```bat
-"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\monaco.osm.pbf %TEMP%\osm2network-smoke
+"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\amsterdam-centre-roads.osm.pbf %TEMP%\osm2network-smoke
 ```
 
 It must print `PASS`. While editing the toolbox in Pro, right-click the toolbox in the
@@ -77,8 +75,9 @@ Run `python tools/build_zip.py` to build the same ZIP locally in `dist/`.
 - Python 3.9+ syntax (ArcGIS Pro 3.x ships Python 3.9 to 3.11+).
 - `ruff` settings live in `pyproject.toml`.
 - Tool labels, parameters and messages are in plain English; write messages a GIS user can act on.
-- Use small public extracts: the Monaco test extract in automated tests, and the Al Khobar
-  example (see the user guide) in documentation screenshots.
+- Tests and CI use the roads of central Amsterdam, `tests/data/amsterdam-centre-roads.osm.pbf`,
+  for its complete road tags; the user guide and screenshots use Al Khobar. See
+  [tests/data/README.md](tests/data/README.md). Keep test data small and public.
 
 ## Privacy
 

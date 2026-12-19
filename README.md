@@ -178,12 +178,12 @@ How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Development and contributing
 
-Most of the code is plain Python and is tested without ArcGIS Pro:
+Most of the code is plain Python and is tested without ArcGIS Pro, on the roads of central
+Amsterdam in `tests/data`, chosen for the most complete road tags (see
+[tests/data/README.md](tests/data/README.md)):
 
 ```bash
 pip install numpy pytest ruff osmium
-curl -fsSL -o tests/data/monaco.osm.pbf \
-  https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
 ruff check .
 pytest
 ```
@@ -191,7 +191,7 @@ pytest
 The end-to-end test runs inside ArcGIS Pro with Network Analyst and must print `PASS`:
 
 ```bat
-"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\monaco.osm.pbf %TEMP%\osm2network-smoke
+"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\amsterdam-centre-roads.osm.pbf %TEMP%\osm2network-smoke
 ```
 
 Releases are built by GitHub Actions: pushing a tag `vX.Y.Z` that matches

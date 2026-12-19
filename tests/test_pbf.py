@@ -7,9 +7,13 @@ from osm2network import edges as E
 from osm2network import osmxml, pbf, rules
 
 HERE = os.path.dirname(__file__)
-MONACO = os.environ.get("OSM2NETWORK_TEST_PBF", os.path.join(HERE, "data", "monaco.osm.pbf"))
+# Roads of central Amsterdam: among the cities compared, the most complete road tags
+# (maxspeed on 99.9% of streets, oneway, access and cycling tags). See tests/data/README.md.
+AMS = os.path.join(HERE, "data", "amsterdam-centre-roads.osm.pbf")
+# Optional: any other extract, checked against osmium the same way.
+EXTRA = os.environ.get("OSM2NETWORK_TEST_PBF")
 
-needs_monaco = pytest.mark.skipif(not os.path.exists(MONACO), reason="monaco.osm.pbf not downloaded")
+needs_extra = pytest.mark.skipif(not (EXTRA and os.path.exists(EXTRA)), reason="OSM2NETWORK_TEST_PBF not set")
 
 
 def test_zigzag():
@@ -30,10 +34,9 @@ def test_xml_reader():
     assert nodes[1] == (7.42, 43.73)
 
 
-@needs_monaco
-def test_monaco_against_osmium():
+def _check_against_osmium(path):
     osmium = pytest.importorskip("osmium")
-    ours = {wid: (tags, refs) for wid, tags, refs in pbf.read_ways(MONACO, lambda t: "highway" in t)}
+    ours = {wid: (tags, refs) for wid, tags, refs in pbf.read_ways(path, lambda t: "highway" in t)}
     theirs = {}
 
     class H(osmium.SimpleHandler):
@@ -41,11 +44,11 @@ def test_monaco_against_osmium():
             if "highway" in w.tags:
                 theirs[w.id] = (dict(w.tags), [n.ref for n in w.nodes])
 
-    H().apply_file(MONACO)
+    H().apply_file(path)
     assert ours == theirs
 
     need = {r for _, refs in ours.values() for r in refs}
-    mine = {i: (x, y) for ids, xs, ys in pbf.read_nodes(MONACO, need) for i, x, y in zip(ids, xs, ys)}
+    mine = {i: (x, y) for ids, xs, ys in pbf.read_nodes(path, need) for i, x, y in zip(ids, xs, ys)}
     ref = {}
 
     class N(osmium.SimpleHandler):
@@ -53,16 +56,35 @@ def test_monaco_against_osmium():
             if n.id in need:
                 ref[n.id] = (n.location.lon, n.location.lat)
 
-    N().apply_file(MONACO)
+    N().apply_file(path)
     assert mine.keys() == ref.keys()
     for k, (x, y) in ref.items():
         assert mine[k] == pytest.approx((x, y), abs=1e-7)
 
 
-@needs_monaco
-def test_monaco_edges():
-    ways, ids, lons, lats = E.read_osm(MONACO, log=lambda *_: None)
+def test_amsterdam_against_osmium():
+    _check_against_osmium(AMS)
+
+
+@needs_extra
+def test_extra_extract_against_osmium():
+    _check_against_osmium(EXTRA)
+
+
+def test_amsterdam_edges():
+    ways, ids, lons, lats = E.read_osm(AMS, log=lambda *_: None)
     es = list(E.build_edges(ways, ids, lons, lats))
-    assert len(ways) > 2000
-    assert len(es) > 4000
-    assert sum(e.values[E.FIELD_NAMES.index("car_ok")] for e in es) > 2000
+    assert len(ways) == 10400
+    assert len(es) == 18982
+    assert E.utm_epsg(float(lons.mean()), float(lats.mean())) == 32631
+
+
+def test_amsterdam_largest_connected_network():
+    ways, ids, lons, lats = E.read_osm(AMS, log=lambda *_: None)
+    lines = []
+    E.keep_largest_components(E.build_edges(ways, ids, lons, lats), log=lines.append)
+    assert lines == [
+        "car: kept 6470 edges in the largest connected network, closed 802 outside it",
+        "foot: kept 17709 edges in the largest connected network, closed 1032 outside it",
+        "bike: kept 16212 edges in the largest connected network, closed 1535 outside it",
+    ]

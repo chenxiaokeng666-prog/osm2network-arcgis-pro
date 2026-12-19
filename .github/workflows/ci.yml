@@ -24,7 +24,5 @@ jobs:
         run: pip install numpy pytest ruff osmium
       - name: Lint
         run: ruff check .
-      - name: Download Monaco test extract
-        run: curl -fsSL -o tests/data/monaco.osm.pbf https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
       - name: Unit tests
         run: pytest -v
