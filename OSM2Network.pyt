@@ -15,10 +15,10 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import osm2network  # noqa: E402
-from osm2network import arcgis_ops, edges, rules, template  # noqa: E402
+from osm2network import arcgis_ops, edges, routing_services, rules, template  # noqa: E402
 
 # Pick up code edits without restarting Pro (Refresh the toolbox in Catalog).
-for _m in (rules, edges, template, arcgis_ops):
+for _m in (rules, edges, template, routing_services, arcgis_ops):
     importlib.reload(_m)
 
 
@@ -40,6 +40,14 @@ def _keep_connected_param():
     return p
 
 
+def _time_zone_param():
+    p = _param("time_zone", "Time Zone", "GPString", required=False)
+    p.filter.type = "ValueList"
+    p.filter.list = arcgis_ops.windows_time_zones()
+    p.value = arcgis_ops.DEFAULT_TIME_ZONE
+    return p
+
+
 class Toolbox(object):
     def __init__(self):
         self.label = "OSM2Network"
@@ -49,7 +57,7 @@ class Toolbox(object):
                             % osm2network.__version__)
         self.tools = [CreateOSMNetworkDataset, UpdateOSMNetworkDataset, CheckOSMNetwork,
                       DownloadOSMExtract, ImportOSMRoads, AddOSMAttributeIndexes,
-                      BuildOSMNetworkDataset]
+                      BuildOSMNetworkDataset, PublishOSMRoutingServices]
 
 
 class DownloadOSMExtract(object):
@@ -137,15 +145,17 @@ class BuildOSMNetworkDataset(object):
         tmpl = _param("out_template", "Save Template As (optional)", "DEFile",
                       direction="Output", required=False)
         tmpl.filter.list = ["xml"]
+        tz = _time_zone_param()
         out = _param("out_network", "Output Network Dataset", "DENetworkDataset", direction="Output", derived=True)
-        return [roads, name, tmpl, out]
+        return [roads, name, tmpl, tz, out]
 
     def isLicensed(self):
         return arcpy.CheckExtension("Network") == "Available"
 
     def execute(self, parameters, messages):
-        parameters[3].value = arcgis_ops.create_network(
-            parameters[0].valueAsText, parameters[1].valueAsText, parameters[2].valueAsText)
+        p = parameters
+        p[4].value = arcgis_ops.create_network(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText,
+                                               p[3].valueAsText or None)
 
 
 class CreateOSMNetworkDataset(object):
@@ -169,16 +179,18 @@ class CreateOSMNetworkDataset(object):
         ow = _param("overwrite", "Overwrite Existing Feature Dataset", "GPBoolean", required=False)
         ow.value = False
         kc = _keep_connected_param()
+        tz = _time_zone_param()
         out = _param("out_network", "Output Network Dataset", "DENetworkDataset", direction="Output", derived=True)
-        return [osm, gdb, fds, name, sr, ow, kc, out]
+        return [osm, gdb, fds, name, sr, ow, kc, tz, out]
 
     def isLicensed(self):
         return arcpy.CheckExtension("Network") == "Available"
 
     def execute(self, parameters, messages):
         p = parameters
-        p[7].value = arcgis_ops.complete(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText,
-                                         p[3].valueAsText, p[4].value, bool(p[5].value), bool(p[6].value))
+        p[8].value = arcgis_ops.complete(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText,
+                                         p[3].valueAsText, p[4].value, bool(p[5].value), bool(p[6].value),
+                                         p[7].valueAsText or None)
 
 
 class UpdateOSMNetworkDataset(object):
@@ -232,3 +244,83 @@ class CheckOSMNetwork(object):
         arcgis_ops.check_network(p[0].valueAsText, int(p[1].value),
                                  int(p[2].value) if p[2].value is not None else 42,
                                  p[3].valueAsText)
+
+
+class PublishOSMRoutingServices(object):
+    MODES = ("ArcGIS Enterprise routing services", "Service definition with network analysis (.sd)")
+
+    def __init__(self):
+        self.label = "Publish OSM Routing Services"
+        self.description = (
+            "Checks that a network dataset made by this toolbox meets what ArcGIS Enterprise needs, then "
+            "either publishes it as the standard routing services of your portal (Route, Closest Facility, "
+            "Service Area, OD Cost Matrix, Location-Allocation, Vehicle Routing Problem and the routing "
+            "utilities, registered as the portal's Directions and Routing utility services; ArcGIS "
+            "Enterprise 11.0 or later) or writes a service definition (.sd) of a map service with the "
+            "network analysis capability that you can upload to any ArcGIS Server site. Without portal "
+            "details it writes the request and the portal steps, and publishes nothing.")
+        self.canRunInBackground = True
+
+    def getParameterInfo(self):
+        nd = _param("in_network", "Input Network Dataset", "DENetworkDataset")
+        mode = _param("publish_mode", "Publish As", "GPString")
+        mode.filter.type = "ValueList"
+        mode.filter.list = list(self.MODES)
+        mode.value = self.MODES[0]
+        folder = _param("out_folder", "Output Folder", "DEFolder")
+        ent = "ArcGIS Enterprise"
+        portal = _param("portal_url", "Portal URL", "GPString", required=False, category=ent)
+        server = _param("server_url", "Hosting Server URL", "GPString", required=False, category=ent)
+        user = _param("username", "Administrator or Publisher User Name", "GPString", required=False, category=ent)
+        pwd = _param("password", "Password", "GPStringHidden", required=False, category=ent)
+        ds_id = _param("datastore_id", "Folder Data Store Item ID", "GPString", required=False, category=ent)
+        ds_folder = _param("datastore_folder", "Data Store Folder", "DEFolder", required=False, category=ent)
+        copy = _param("copy_data", "Copy the Geodatabase to the Data Store Folder", "GPBoolean",
+                      required=False, category=ent)
+        copy.value = False
+        path = _param("network_path", "Network Dataset Path in the Data Store", "GPString",
+                      required=False, category=ent)
+        svc_folder = _param("service_folder", "Service Folder", "GPString", required=False, category=ent)
+        svc_folder.value = "Routing"
+        solvers = _param("solvers", "Solvers", "GPString", required=False, category=ent)
+        solvers.multiValue = True
+        solvers.filter.type = "ValueList"
+        solvers.filter.list = list(routing_services.SOLVERS)
+        solvers.values = list(routing_services.DEFAULT_SOLVERS)
+        sd = "Service definition"
+        name = _param("service_name", "Service Name", "GPString", required=False, category=sd)
+        name.value = "OSM_Routing"
+        out = _param("out_file", "Output File", "DEFile", direction="Output", derived=True)
+        return [nd, mode, folder, portal, server, user, pwd, ds_id, ds_folder, copy, path, svc_folder, solvers,
+                name, out]
+
+    def isLicensed(self):
+        return arcpy.CheckExtension("Network") == "Available"
+
+    def updateParameters(self, parameters):
+        p = parameters
+        enterprise = p[1].valueAsText != self.MODES[1]
+        for i in range(3, 13):
+            p[i].enabled = enterprise
+        p[13].enabled = not enterprise
+
+    def updateMessages(self, parameters):
+        p = parameters
+        if p[1].valueAsText == self.MODES[0]:
+            if p[9].value and not p[8].valueAsText:
+                p[8].setErrorMessage("Set the data store folder to copy the geodatabase to.")
+            if p[10].valueAsText and not p[10].valueAsText.startswith("/"):
+                p[10].setErrorMessage("Use a path relative to the data store that starts with '/', "
+                                      "for example /Khobar.gdb/OSM/OSM_ND.")
+
+    def execute(self, parameters, messages):
+        p = parameters
+        if p[1].valueAsText == self.MODES[1]:
+            p[14].value = arcgis_ops.routing_service_definition(p[0].valueAsText, p[2].valueAsText,
+                                                                p[13].valueAsText or "OSM_Routing")
+            return
+        solvers = [v for v in (p[12].values or [])] or list(routing_services.DEFAULT_SOLVERS)
+        p[14].value = arcgis_ops.publish_routing_services(
+            p[0].valueAsText, p[2].valueAsText, p[4].valueAsText, p[3].valueAsText, p[5].valueAsText,
+            p[6].valueAsText, p[7].valueAsText, p[8].valueAsText, p[10].valueAsText,
+            p[11].valueAsText or "Routing", solvers, bool(p[9].value))

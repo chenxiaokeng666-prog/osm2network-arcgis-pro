@@ -72,3 +72,76 @@ def test_travel_modes(built):
 def test_unexpected_layout_is_reported():
     with pytest.raises(ValueError):
         T.build("<DENetworkDataset><Name>x</Name></DENetworkDataset>")
+
+
+def build_xml(time_zone):
+    with open(BASE, encoding="utf-8-sig") as f:
+        return ET.fromstring(T.build(f.read(), "Roads", time_zone=time_zone))
+
+
+def test_directions_are_configured(built):
+    nd = built.find("NetworkDirections")
+    assert nd is not None
+    assert nd.findtext("LengthAttributeName") == "Length"
+    assert nd.findtext("TimeAttributeName") == "DriveTime"
+    assert nd.findtext("RoadClassAttributeName") == "RoadClass"
+    fields = built.find("EdgeFeatureSources/EdgeFeatureSource/NetworkSourceDirections/StreetNameFields")
+    assert [f.findtext("FullNameFieldName") for f in fields] == ["name", "ref"]
+    assert [f.findtext("Priority") for f in fields] == ["1", "2"]
+
+
+def test_road_class_and_hierarchy(built):
+    attrs = {e.findtext("Name"): e for e in built.iter("EvaluatedNetworkAttribute")}
+    assert attrs["RoadClass"].findtext("UsageType") == "esriNAUTDescriptor"
+    assert attrs["Hierarchy"].findtext("UsageType") == "esriNAUTHierarchy"
+    assert built.findtext("HierarchyAttributeName") == "Hierarchy"
+    assert [int(v.text) for v in built.find("HierarchyMaxValues")] == list(T.HIERARCHY_MAX_VALUES)
+    assert "TimeZoneID" not in attrs
+    assert built.find("TimeZoneAttributeName") is None
+
+
+def _run_prelogic(prelogic, func, value):
+    scope = {}
+    exec(prelogic, scope)
+    return scope[func](value)
+
+
+@pytest.mark.parametrize("highway,road_class,level", [
+    ("motorway", 2, 1), ("trunk_link", 3, 1), ("primary", 6, 2), ("secondary_link", 3, 2),
+    ("residential", 1, 3), ("footway", 1, 3), (None, 1, 3)])
+def test_road_class_and_level_expressions(highway, road_class, level):
+    assert _run_prelogic(T.ROAD_CLASS_PRELOGIC, "road_class", highway) == road_class
+    assert _run_prelogic(T.HIERARCHY_PRELOGIC, "level", highway) == level
+
+
+def test_time_zone_attribute():
+    root = build_xml(True)
+    attrs = {e.findtext("Name"): e for e in root.iter("EvaluatedNetworkAttribute")}
+    assert attrs["TimeZoneID"].findtext("UsageType") == "esriNAUTDescriptor"
+    assert root.findtext("TimeZoneAttributeName") == "TimeZoneID"
+    assert root.findtext("TimeZoneTableName") == "TimeZones"
+    values = [a.find(".//PropertySetProperty[Key='ConstantValue']/Value").text
+              for a in root.iter("NetworkAssignment")
+              if a.findtext("NetworkAttributeName") == "TimeZoneID" and a.findtext("IsDefault") == "false"]
+    assert values == ["1", "1"]
+    ids = [int(e.findtext("ID")) for e in attrs.values()]
+    assert len(ids) == len(set(ids))
+
+
+def test_barrier_and_turn_sources_get_restrictions():
+    with open(BASE, encoding="utf-8-sig") as f:
+        root = ET.fromstring(T.build(f.read(), "Roads", junction_source="Roads_Barriers", turn_source="Roads_Turns"))
+    got = {}
+    for a in root.iter("NetworkAssignment"):
+        src = a.findtext("NetworkSourceName")
+        if src in ("Roads_Barriers", "Roads_Turns"):
+            assert a.findtext("NetworkEdgeDirection") == "esriNEDNone"
+            expr = a.find(".//PropertySetProperty[Key='Expression']/Value").text
+            got[(src, a.findtext("NetworkAttributeName"))] = expr
+    assert got == {
+        ("Roads_Barriers", "Driving: Not Allowed"): "!car_ok! != 1",
+        ("Roads_Barriers", "Walking: Not Allowed"): "!foot_ok! != 1",
+        ("Roads_Barriers", "Cycling: Not Allowed"): "!bike_ok! != 1",
+        ("Roads_Turns", "Driving: Not Allowed"): "!car_r! == 1",
+        ("Roads_Turns", "Cycling: Not Allowed"): "!bike_r! == 1",
+    }

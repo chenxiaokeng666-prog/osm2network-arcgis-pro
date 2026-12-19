@@ -4,8 +4,11 @@
 
 ```
 <your>.gdb
+├── TimeZones                table, one row: the network's time zone (when set)
 └── OSM                      feature dataset (projected coordinate system)
     ├── Roads                line feature class, one feature per edge
+    ├── Roads_Barriers       point feature class, barrier nodes on the roads (junction source)
+    ├── Roads_Turns          turn feature class, restricted turns (turn source)
     └── OSM_ND               network dataset
 ```
 
@@ -78,6 +81,15 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | `Walking: Not Allowed` | Restriction | | `foot_ok` |
 | `Cycling: Oneway` | Restriction | | `bike_oneway` |
 | `Cycling: Not Allowed` | Restriction | | `bike_ok` |
+| `RoadClass` | Descriptor | | `highway`: 2 motorway/trunk, 3 links, 6 primary/secondary, 1 other (used by directions) |
+| `Hierarchy` | Hierarchy | | `highway`: 1 motorway/trunk, 2 primary/secondary, 3 other (links take their road's level) |
+| `TimeZoneID` | Descriptor | | constant 1, the row of the `TimeZones` table (only when a time zone is set) |
+
+Directions read street names from `name`, then `ref`. The **Time Zone** parameter writes a
+one-row `TimeZones` table (field `MSTIMEZONE`, a Windows time zone name such as
+`Arab Standard Time`) at the root of the geodatabase; all networks in one geodatabase share it.
+The travel modes do not use the hierarchy, so routes stay exact; it is there for clients and
+services that ask for it.
 
 | Travel mode | Type | Impedance | Restrictions | U-turns |
 |---|---|---|---|---|
@@ -85,10 +97,54 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | Walking | Walk | WalkTime | Walking: Not Allowed | allowed |
 | Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed | at dead ends and intersections |
 
+## Barriers
+
+OSM nodes tagged `barrier=*` that lie on a road become points in `Roads_Barriers`, and the roads
+are split there so each barrier sits on an edge end. The `Not Allowed` restriction of a mode
+stops at a barrier whose `*_ok` field is 0.
+
+| Field | Meaning |
+|---|---|
+| `osm_id`, `barrier`, `access` | OSM node id and tags |
+| `car_ok`, `foot_ok`, `bike_ok` | 1 when the mode may pass |
+
+| Barrier | Car | Walk | Bicycle |
+|---|---|---|---|
+| `gate`, `lift_gate`, `swing_gate`, `toll_booth`, `border_control`, `entrance`, `height_restrictor`, other | yes | yes | yes |
+| `bollard`, `block`, `jersey_barrier`, `kerb`, `chain`, `cycle_barrier`, `bus_trap`, `motorcycle_barrier`, `planter`, `rope`, `log`, `spikes`, `sump_buster` | no | yes | yes |
+| `stile`, `turnstile`, `full-height_turnstile`, `kissing_gate` | no | yes | no |
+| `fence`, `wall`, `debris`, `yes` | no | no | no |
+
+Node tags override the table: `access=no|private|...` or `locked=yes` closes the barrier to all
+modes (a gated compound), `access=yes` opens it, and `motor_vehicle`/`motorcar`/`vehicle`, `foot`
+and `bicycle` set each mode. A `kerb=lowered|flush|no` and a `bollard=rising` let every mode
+through.
+
+A barrier closed to a mode also cuts that mode's network when **Keep connected** is on, so the
+roads behind a locked gate are closed to that mode instead of becoming an unreachable island.
+Gates have no time delay yet.
+
+## Turn restrictions
+
+Relations tagged `type=restriction` with a `from` way, a `via` node and a `to` way become turn
+features in `Roads_Turns`, linked to the edges with **Update By Geometry**:
+
+- `no_*` (`no_left_turn`, ...): the turn from the `from` edge to the `to` edge. A `no_u_turn`
+  whose `from` and `to` are the same way is a U-turn turn feature on that edge.
+- `only_*` (`only_straight_on`, ...): every other turn from the `from` edge at the via node,
+  including the U-turn back onto the `from` edge.
+
+`restriction:motorcar`, `restriction:bicycle` (which win over a plain `restriction`) and `except=bicycle` (or `motorcar`, `vehicle`) set
+which modes a restriction applies to (fields `car_r` and `bike_r`); walking is never restricted.
+The `Driving: Not Allowed` and `Cycling: Not Allowed` restrictions are evaluated on the turns.
+Left out, and counted in the tool messages: restrictions with a via way, restrictions whose
+`from` or `to` way passes through the via node instead of ending there, and
+`restriction:conditional`.
+
 ## Not included (yet)
 
-- Turn restrictions (`type=restriction` relations), turn penalties and traffic signal delays.
-- Road hierarchy, historical or live traffic.
+- Turn restrictions with a via way, conditional restrictions, turn penalties and traffic signal delays.
+- Historical or live traffic.
 - Elevation (z-levels) and `layer` handling; connectivity comes only from shared OSM nodes.
 - Vehicle dimension or weight limits (`maxheight`, `maxweight`, ...).
 

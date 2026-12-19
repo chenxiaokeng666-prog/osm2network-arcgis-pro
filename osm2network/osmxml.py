@@ -4,7 +4,7 @@ Useful for small extracts saved from the OSM website or Overpass.
 """
 import xml.etree.ElementTree as ET
 
-__all__ = ["read_ways", "read_nodes"]
+__all__ = ["read_ways", "read_nodes", "read_tagged_nodes", "read_relations"]
 
 
 def read_ways(path, keep):
@@ -38,3 +38,28 @@ def read_nodes(path, wanted=None, batch=8000):
             el.clear()
     if ids:
         yield ids, lons, lats
+
+
+def read_tagged_nodes(path, keep):
+    """Yield (id, lon, lat, tags) for nodes whose tags satisfy keep(tags)."""
+    for _, el in ET.iterparse(path, events=("end",)):
+        if el.tag == "node":
+            tags = {t.get("k"): t.get("v") for t in el.iter("tag")}
+            if tags and el.get("lat") is not None and keep(tags):
+                yield int(el.get("id")), float(el.get("lon")), float(el.get("lat")), tags
+            el.clear()
+        elif el.tag in ("way", "relation"):
+            el.clear()
+
+
+def read_relations(path, keep):
+    """Yield (id, tags, members) for relations where keep(tags) is true."""
+    for _, el in ET.iterparse(path, events=("end",)):
+        if el.tag == "relation":
+            tags = {t.get("k"): t.get("v") for t in el.iter("tag")}
+            if keep(tags):
+                members = [(m.get("type"), int(m.get("ref")), m.get("role") or "") for m in el.iter("member")]
+                yield int(el.get("id")), tags, members
+            el.clear()
+        elif el.tag in ("node", "way"):
+            el.clear()

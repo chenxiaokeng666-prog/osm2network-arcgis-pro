@@ -12,7 +12,8 @@ import numpy as np
 
 from . import osmxml, pbf, rules
 
-__all__ = ["Edge", "read_osm", "build_edges", "keep_largest_components", "FIELDS"]
+__all__ = ["Edge", "Barrier", "Turn", "read_osm", "read_extras", "build_edges", "build_turns",
+           "keep_largest_components", "FIELDS", "BARRIER_FIELDS", "TURN_FIELDS"]
 
 # (name, arcpy field type, length, alias)
 FIELDS = [
@@ -93,14 +94,16 @@ def read_osm(path, log=print):
     return ways, ids, lons, lats
 
 
-def build_edges(ways, ids, lons, lats, min_length=0.01):
-    """Yield Edge objects, split at shared nodes, with per-mode times."""
+def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=()):
+    """Yield Edge objects, split at shared nodes (and at split_at node ids), with per-mode times."""
     # how often each node is used: ends count twice so ways always split there
     all_refs = []
     for _, _, refs in ways:
         all_refs.extend(refs)
         all_refs.append(refs[0])
         all_refs.append(refs[-1])
+    for r in split_at:  # barrier nodes: an edge must end there for the barrier to connect
+        all_refs.extend((r, r))
     uniq, counts = np.unique(np.asarray(all_refs, dtype=np.int64), return_counts=True)
 
     def lookup(refs):
@@ -214,7 +217,7 @@ def _strong_components(adj, nodes):
     return comp
 
 
-def keep_largest_components(edges, log=print):
+def keep_largest_components(edges, log=print, barriers=()):
     """Close each mode on every edge outside that mode's largest component.
 
     A route can only be solved between two points that reach each other. OSM
@@ -223,18 +226,25 @@ def keep_largest_components(edges, log=print):
     islands. For each mode this keeps the largest strongly connected component
     (direction aware for cars and bicycles) and marks every other edge as not
     allowed for that mode. Edges stay in the data. Returns the edge list.
+
+    Barriers (Barrier objects) closed to a mode cut that mode's graph at their
+    node, so a compound behind a locked gate is not counted as reachable.
     """
     edges = list(edges)
     idx = {n: k for k, n in enumerate(FIELD_NAMES)}
+    bidx = {n: k for k, (n, _, _, _) in enumerate(BARRIER_FIELDS)}
     for mode, (ok_f, dir_f, time_f) in _MODE_COLUMNS.items():
         ok_i, time_i = idx[ok_f], idx[time_f]
         dir_i = idx[dir_f] if dir_f else None
+        closed_nodes = {b.node for b in barriers if not b.values[bidx[ok_f]]}
+        ends = {}  # edge -> graph nodes for this mode
         adj = {}
         used = []
         for e in edges:
             if not e.values[ok_i] or e.ends is None:
                 continue
-            a, b = e.ends
+            a, b = ((n, id(e)) if n in closed_nodes else n for n in e.ends)
+            ends[id(e)] = (a, b)
             d = e.values[dir_i] if dir_i is not None else "B"
             if d in ("FT", "B"):
                 adj.setdefault(a, []).append(b)
@@ -248,7 +258,7 @@ def keep_largest_components(edges, log=print):
         comp = _strong_components(adj, list(adj))
         sizes = {}
         for e in used:
-            a, b = e.ends
+            a, b = ends[id(e)]
             if comp[a] == comp[b]:
                 sizes[comp[a]] = sizes.get(comp[a], 0) + 1
         if not sizes:
@@ -256,7 +266,7 @@ def keep_largest_components(edges, log=print):
         main = max(sizes, key=sizes.get)
         closed = 0
         for e in used:
-            a, b = e.ends
+            a, b = ends[id(e)]
             if comp[a] != main or comp[b] != main:
                 v = list(e.values)
                 v[ok_i] = 0
@@ -266,6 +276,146 @@ def keep_largest_components(edges, log=print):
         log("%s: kept %d edges in the largest connected network, closed %d outside it"
             % (mode, len(used) - closed, closed))
     return edges
+
+
+# ---------------------------------------------------------------------------
+# Barriers and turn restrictions
+# ---------------------------------------------------------------------------
+
+BARRIER_FIELDS = [
+    ("osm_id", "DOUBLE", None, "OSM node id"),
+    ("barrier", "TEXT", 32, "Barrier type"),
+    ("access", "TEXT", 32, "Access"),
+    ("car_ok", "SHORT", None, "Car may pass"),
+    ("foot_ok", "SHORT", None, "Walking may pass"),
+    ("bike_ok", "SHORT", None, "Cycling may pass"),
+]
+TURN_FIELDS = [
+    ("osm_id", "DOUBLE", None, "OSM relation id"),
+    ("restriction", "TEXT", 32, "OSM restriction"),
+    ("car_r", "SHORT", None, "Restricted for cars"),
+    ("bike_r", "SHORT", None, "Restricted for cycling"),
+]
+
+
+class Barrier(object):
+    __slots__ = ("node", "lon", "lat", "values")
+
+    def __init__(self, node, lon, lat, values):
+        self.node, self.lon, self.lat, self.values = node, lon, lat, values
+
+
+class Turn(object):
+    """A two-edge turn: coords run from a vertex on the first edge, through the junction, to the second."""
+    __slots__ = ("coords", "values")
+
+    def __init__(self, coords, values):
+        self.coords, self.values = coords, values
+
+
+def read_extras(path, ways, log=print):
+    """Read the barriers on routable ways and the turn restrictions between them.
+
+    Returns (barriers, restrictions): a list of Barrier and a list of
+    (relation_id, tags, from_way, via_node, to_way) for restrictions with a
+    via node whose ways are routable. Restrictions with a via way are counted
+    and left out.
+    """
+    rd = _reader(path)
+    on_ways = {r for _, _, refs in ways for r in refs}
+    way_ids = {w for w, _, _ in ways}
+    barriers = []
+    for nid, lon, lat, tags in rd.read_tagged_nodes(path, rules.is_barrier):
+        if nid not in on_ways:
+            continue
+        car, foot, bike = rules.barrier_modes(tags)
+        values = (float(nid), tags.get("barrier"), tags.get("access"), int(car), int(foot), int(bike))
+        barriers.append(Barrier(nid, lon, lat, values))
+    blocking = sum(1 for b in barriers if not all(b.values[3:]))
+    log("barriers: %d on roads, %d closed to at least one mode" % (len(barriers), blocking))
+
+    restrictions, via_way, other = [], 0, 0
+    for rid, tags, members in rd.read_relations(path, rules.is_restriction):
+        frm = [m[1] for m in members if m[0] == "way" and m[2] == "from"]
+        to = [m[1] for m in members if m[0] == "way" and m[2] == "to"]
+        via = [m for m in members if m[2] == "via"]
+        if len(via) == 1 and via[0][0] == "way":
+            via_way += 1
+            continue
+        if not (len(frm) == 1 and len(to) == 1 and len(via) == 1 and via[0][0] == "node"):
+            other += 1
+            continue
+        if frm[0] in way_ids and to[0] in way_ids:
+            restrictions.append((rid, tags, frm[0], via[0][1], to[0]))
+    log("turn restrictions: %d via a node; %d via a way and %d incomplete left out"
+        % (len(restrictions), via_way, other))
+    return barriers, restrictions
+
+
+def build_turns(edges, restrictions, log=print):
+    """Turn restriction relations -> two-edge Turn objects on the built edges.
+
+    A "no_*" restriction gives one restricted turn (a U-turn when from and to
+    are the same way). An "only_*" restriction gives a restricted turn from the
+    "from" edge to every other edge at the via node, including the U-turn back
+    onto the "from" edge. A restriction is skipped when its from or to way has
+    no single edge at the via node (the way passes through the via node instead
+    of ending there); those are counted separately in the log. Two relations
+    that restrict the same movement give one turn (a network dataset accepts
+    only one turn feature per movement).
+    """
+    at = {}  # node -> [edge]
+    for e in edges:
+        if e.ends is None:
+            continue
+        for n in set(e.ends):
+            at.setdefault(n, []).append(e)
+
+    def near(e, via):
+        """Middle of the segment of e that touches the via node (never another junction)."""
+        a, b = (e.coords[-1], e.coords[-2]) if e.ends[1] == via else (e.coords[0], e.coords[1])
+        return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+
+    def via_xy(e, via):
+        return e.coords[-1] if e.ends[1] == via else e.coords[0]
+
+    turns, unknown, through, missing = [], 0, 0, 0
+    seen = {}  # (from edge, via, to edge) -> Turn: one turn feature per movement
+    for rid, tags, frm, via, to in restrictions:
+        r = rules.restriction(tags)
+        if r is None:
+            unknown += 1
+            continue
+        kind, car, bike = r
+        here = [e for e in at.get(via, []) if e.ends[0] != e.ends[1]]  # loops cannot be told apart
+        f = [e for e in here if int(e.values[0]) == frm]
+        t = [e for e in here if int(e.values[0]) == to]
+        if not f or not t:
+            missing += 1
+            continue
+        if len(f) != 1 or len(t) != 1:
+            through += 1
+            continue
+        f, t = f[0], t[0]
+        if kind == "no":
+            targets = [t]
+        else:
+            targets = [e for e in here if e is not t]  # includes the U-turn back onto f
+        name = next((tags[k] for k in rules.CAR_RESTRICTION_KEYS + rules.BIKE_RESTRICTION_KEYS
+                     if tags.get(k, "").startswith(("no_", "only_"))), "")
+        for e in targets:
+            key = (id(f), via, id(e))
+            if key in seen:  # two relations restrict the same movement: merge the modes
+                old = seen[key]
+                old.values = old.values[:2] + (max(old.values[2], int(car)), max(old.values[3], int(bike)))
+                continue
+            coords = [near(f, via), via_xy(f, via), near(e, via)]
+            seen[key] = Turn(coords, (float(rid), name[:32], int(car), int(bike)))
+            turns.append(seen[key])
+    log("turns: %d restricted turns from %d restrictions; skipped %d whose from/to way passes through "
+        "the via node, %d not found at the via node, %d with an unsupported value"
+        % (len(turns), len(restrictions), through, missing, unknown))
+    return turns
 
 
 def utm_epsg(lon, lat):

@@ -106,3 +106,88 @@ def car_speed(tags):
     if ms:
         return min(base, ms) if base else ms
     return base
+
+
+# Barriers (OSM nodes tagged barrier=*). Values that stop each mode unless the
+# node's access tags allow it; anything not listed lets every mode through.
+BARRIER_BLOCKS_CAR = {
+    "block", "bollard", "bus_trap", "chain", "cycle_barrier", "debris", "fence", "full-height_turnstile",
+    "jersey_barrier", "kerb", "kissing_gate", "log", "motorcycle_barrier", "planter", "rope", "spikes", "stile",
+    "sump_buster", "turnstile", "wall", "yes",
+}
+# a kerb that is lowered or flush and a rising bollard let vehicles through
+OPEN_KERBS = {"lowered", "flush", "no"}
+BARRIER_BLOCKS_FOOT = {"fence", "wall", "debris", "yes"}
+BARRIER_BLOCKS_BIKE = {"fence", "wall", "stile", "full-height_turnstile", "turnstile", "kissing_gate", "debris", "yes"}
+# gates are open unless the node says otherwise (access=private, locked=yes, ...)
+BARRIER_TAGS = ("barrier", "kerb", "bollard", "access", "motor_vehicle", "motorcar", "vehicle", "foot", "bicycle", "locked")
+
+
+def is_barrier(tags):
+    return "barrier" in tags
+
+
+def barrier_modes(tags):
+    """(car_ok, foot_ok, bike_ok) at a barrier node."""
+    b = tags.get("barrier")
+    access = tags.get("access")
+    locked = tags.get("locked") == "yes"
+    car = b not in BARRIER_BLOCKS_CAR
+    foot = b not in BARRIER_BLOCKS_FOOT
+    bike = b not in BARRIER_BLOCKS_BIKE
+    if (b == "kerb" and tags.get("kerb") in OPEN_KERBS) or (b == "bollard" and tags.get("bollard") == "rising"):
+        car = bike = True
+    if access in NO or locked:
+        car = foot = bike = False
+    elif access in YES:
+        car = foot = bike = True
+    mv = tags.get("motorcar") or tags.get("motor_vehicle") or tags.get("vehicle")
+    if mv in YES:
+        car = True
+    elif mv in NO:
+        car = False
+    if tags.get("foot") in YES:
+        foot = True
+    elif tags.get("foot") in NO:
+        foot = False
+    if tags.get("bicycle") in YES or tags.get("vehicle") in YES:
+        bike = True
+    elif tags.get("bicycle") in NO or tags.get("vehicle") in NO:
+        bike = False
+    return car, foot, bike
+
+
+# Turn restrictions (relations type=restriction)
+# most specific key first: restriction:motorcar wins over a generic restriction
+CAR_RESTRICTION_KEYS = ("restriction:motorcar", "restriction:motor_vehicle", "restriction:vehicle", "restriction")
+BIKE_RESTRICTION_KEYS = ("restriction:bicycle", "restriction:vehicle", "restriction")
+
+
+def is_restriction(tags):
+    return tags.get("type") == "restriction" and any(k.startswith("restriction") and k != "restriction:conditional"
+                                                     for k in tags)
+
+
+def restriction(tags):
+    """(kind, car, bike) for a restriction relation, or None.
+
+    kind is "no" (the turn is forbidden) or "only" (every other turn is);
+    car and bike say which modes it applies to. Walking is never restricted.
+    """
+    except_ = {v.strip() for v in tags.get("except", "").split(";")}
+
+    def kind_for(keys):
+        for k in keys:
+            v = tags.get(k, "")
+            if v.startswith("no_"):
+                return "no"
+            if v.startswith("only_"):
+                return "only"
+        return None
+
+    car_kind = None if except_ & {"motorcar", "motor_vehicle", "vehicle"} else kind_for(CAR_RESTRICTION_KEYS)
+    bike_kind = None if except_ & {"bicycle", "vehicle"} else kind_for(BIKE_RESTRICTION_KEYS)
+    kind = car_kind or bike_kind
+    if not kind or (car_kind and bike_kind and car_kind != bike_kind):
+        return None
+    return kind, car_kind == kind, bike_kind == kind

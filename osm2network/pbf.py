@@ -10,7 +10,7 @@ environment without installing anything.
 import struct
 import zlib
 
-__all__ = ["iter_blocks", "read_ways", "read_nodes", "PBFError"]
+__all__ = ["iter_blocks", "read_ways", "read_nodes", "read_tagged_nodes", "read_relations", "PBFError"]
 
 
 class PBFError(ValueError):
@@ -245,3 +245,87 @@ def read_nodes(path, wanted=None):
                         lon_out.append(1e-9 * (lon_off + gran * lon))
         if ids_out:
             yield ids_out, lon_out, lat_out
+
+
+def read_tagged_nodes(path, keep):
+    """Yield (id, lon, lat, tags) for nodes whose tags satisfy keep(tags)."""
+    for data in _primitive_blocks(path):
+        strings, groups, gran, lat_off, lon_off = _block_parts(data)
+        for g in groups:
+            for fn, _, buf in _fields(g):
+                if fn == 2:  # DenseNodes
+                    ids = lats = lons = kv = None
+                    for f2, _, v in _fields(buf):
+                        if f2 == 1:
+                            ids = _packed_sint_delta(v)
+                        elif f2 == 8:
+                            lats = _packed_sint_delta(v)
+                        elif f2 == 9:
+                            lons = _packed_sint_delta(v)
+                        elif f2 == 10:
+                            kv = _packed_uint(v)
+                    if not ids or not kv:
+                        continue
+                    k = 0
+                    for i, nid in enumerate(ids):
+                        tags = {}
+                        while k < len(kv) and kv[k] != 0:
+                            tags[strings[kv[k]]] = strings[kv[k + 1]]
+                            k += 2
+                        k += 1
+                        if tags and keep(tags):
+                            yield (nid, 1e-9 * (lon_off + gran * lons[i]), 1e-9 * (lat_off + gran * lats[i]), tags)
+                elif fn == 1:  # plain Node
+                    nid = lat = lon = 0
+                    keys = vals = None
+                    for f2, _, v in _fields(buf):
+                        if f2 == 1:
+                            nid = _zz(v)
+                        elif f2 == 2:
+                            keys = _packed_uint(v)
+                        elif f2 == 3:
+                            vals = _packed_uint(v)
+                        elif f2 == 8:
+                            lat = _zz(v)
+                        elif f2 == 9:
+                            lon = _zz(v)
+                    if keys:
+                        tags = {strings[a]: strings[b] for a, b in zip(keys, vals)}
+                        if keep(tags):
+                            yield nid, 1e-9 * (lon_off + gran * lon), 1e-9 * (lat_off + gran * lat), tags
+
+
+_MEMBER_TYPES = ("node", "way", "relation")
+
+
+def read_relations(path, keep):
+    """Yield (id, tags, members) for relations where keep(tags) is true.
+
+    members is a list of (type, ref, role) with type "node", "way" or "relation".
+    """
+    for data in _primitive_blocks(path):
+        strings, groups, _, _, _ = _block_parts(data)
+        for g in groups:
+            for fn, _, rbuf in _fields(g):
+                if fn != 4:
+                    continue
+                rid, keys, vals, roles, memids, types = 0, None, None, [], [], []
+                for f2, _, v in _fields(rbuf):
+                    if f2 == 1:
+                        rid = v
+                    elif f2 == 2:
+                        keys = _packed_uint(v)
+                    elif f2 == 3:
+                        vals = _packed_uint(v)
+                    elif f2 == 8:
+                        roles = _packed_uint(v)
+                    elif f2 == 9:
+                        memids = _packed_sint_delta(v)
+                    elif f2 == 10:
+                        types = _packed_uint(v)
+                if not keys:
+                    continue
+                tags = {strings[k]: strings[v] for k, v in zip(keys, vals)}
+                if keep(tags):
+                    members = [(_MEMBER_TYPES[t], m, strings[r]) for t, m, r in zip(types, memids, roles)]
+                    yield rid, tags, members

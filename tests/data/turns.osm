@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made test network: a crossroads at node 1 with four arms, turn restrictions and barriers. -->
+<osm version="0.6" generator="osm2network tests">
+  <node id="1" lat="52.3700" lon="4.9000"/>
+  <node id="2" lat="52.3710" lon="4.9000"/>
+  <node id="3" lat="52.3700" lon="4.9015"/>
+  <node id="4" lat="52.3690" lon="4.9000"/>
+  <node id="5" lat="52.3700" lon="4.8985"/>
+  <node id="6" lat="52.3720" lon="4.9000"/>
+  <node id="7" lat="52.3700" lon="4.9030">
+    <tag k="barrier" v="bollard"/>
+  </node>
+  <node id="8" lat="52.3700" lon="4.9045"/>
+  <node id="9" lat="52.3680" lon="4.9000">
+    <tag k="barrier" v="gate"/><tag k="access" v="private"/>
+  </node>
+  <node id="10" lat="52.3670" lon="4.9000"/>
+  <node id="11" lat="52.3700" lon="4.8970">
+    <tag k="barrier" v="lift_gate"/>
+  </node>
+  <node id="12" lat="52.3700" lon="4.8955"/>
+  <node id="13" lat="52.3750" lon="4.9050">
+    <tag k="barrier" v="bollard"/>
+  </node>
+  <way id="200">
+    <nd ref="1"/><nd ref="2"/><nd ref="6"/>
+    <tag k="highway" v="residential"/><tag k="name" v="North Street"/>
+  </way>
+  <way id="201">
+    <nd ref="1"/><nd ref="3"/><nd ref="7"/><nd ref="8"/>
+    <tag k="highway" v="residential"/><tag k="name" v="East Street"/>
+  </way>
+  <way id="202">
+    <nd ref="1"/><nd ref="4"/><nd ref="9"/><nd ref="10"/>
+    <tag k="highway" v="residential"/><tag k="name" v="South Street"/>
+  </way>
+  <way id="203">
+    <nd ref="1"/><nd ref="5"/><nd ref="11"/><nd ref="12"/>
+    <tag k="highway" v="residential"/><tag k="name" v="West Street"/>
+  </way>
+  <relation id="300">
+    <member type="way" ref="202" role="from"/><member type="node" ref="1" role="via"/>
+    <member type="way" ref="203" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_left_turn"/>
+  </relation>
+  <relation id="301">
+    <member type="way" ref="203" role="from"/><member type="node" ref="1" role="via"/>
+    <member type="way" ref="201" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="only_straight_on"/>
+    <tag k="except" v="bicycle"/>
+  </relation>
+  <relation id="302">
+    <member type="way" ref="200" role="from"/><member type="way" ref="201" role="via"/>
+    <member type="way" ref="202" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_u_turn"/>
+  </relation>
+  <relation id="303">
+    <member type="way" ref="999" role="from"/><member type="node" ref="1" role="via"/>
+    <member type="way" ref="200" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_right_turn"/>
+  </relation>
+  <relation id="304">
+    <member type="way" ref="200" role="from"/><member type="node" ref="1" role="via"/>
+    <member type="way" ref="200" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_u_turn"/>
+  </relation>
+</osm>

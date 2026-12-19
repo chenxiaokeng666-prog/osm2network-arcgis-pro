@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Publish OSM Routing Services** tool: checks a network against the requirements of ArcGIS
+  Enterprise routing services, then runs the portal's *Publish Routing Services* task (ArcGIS
+  Enterprise 11.0 or later) or writes an offline service definition with the network analysis
+  capability. Without portal details it writes the request and the portal steps only.
+- Networks now support driving directions (street names from `name` and `ref`, a `RoadClass`
+  descriptor), have a `Hierarchy` attribute from the highway class, and get a `TimeZoneID`
+  attribute with a one-row `TimeZones` table from the new **Time Zone** parameter of Create OSM
+  Network Dataset and 4. Build OSM Network Dataset (default `UTC`).
+- Guide: [Publish routing services](docs/publish-routing-services.md).
+- Barriers and turn restrictions: OSM `barrier=*` nodes on roads become `Roads_Barriers`, a
+  junction source closed per mode (a bollard stops cars, a private gate stops everyone), and
+  `type=restriction` relations with a via node become `Roads_Turns`, restricted turns for
+  driving and cycling. Update OSM Network Dataset refills both.
+- Barriers closed to a mode cut that mode's network in **Keep Only the Largest Connected
+  Network**, so the roads behind a locked gate are closed instead of left unreachable.
+
 ## [0.1.1] - 2026-12-19
 
 ### Added

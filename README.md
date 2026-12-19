@@ -90,6 +90,7 @@ screenshots: install, get OSM data, create, check, route and update.
 | **Create OSM Network Dataset** | Builds a ready-to-use network dataset from an OSM file (runs steps 2 to 4) | yes |
 | **Update OSM Network Dataset** | Reloads the roads of an existing network from a newer OSM file and rebuilds it; names, attributes and travel modes stay the same | yes |
 | **Check OSM Network** | Solves random routes per travel mode and reports the success rate; can save the routes | yes |
+| **Publish OSM Routing Services** | Checks a network against what ArcGIS Enterprise routing services need, then publishes it as your portal's routing services or writes a service definition (.sd) with the network analysis capability | yes |
 | **Step by step** > **1. Download OSM Extract** | Downloads an `.osm.pbf` file from a URL | no |
 | **Step by step** > **2. Import OSM Roads** | Reads the OSM file and writes a routable road feature class | no |
 | **Step by step** > **3. Add OSM Attribute Indexes** | Indexes the fields the network reads | no |
@@ -140,6 +141,8 @@ pedestrian areas.
 <your>.gdb
 └── OSM                 feature dataset, projected coordinate system
     ├── Roads           one line per network edge, with OSM attributes and travel times
+    ├── Roads_Barriers  gates, bollards and other barriers, closed per travel mode
+    ├── Roads_Turns     turn restrictions (no left turn, only straight on, ...)
     ├── OSM_ND          network dataset
     └── OSM_ND_Junctions
 ```
@@ -149,7 +152,7 @@ pedestrian areas.
 | `Length` | Cost, metres | Edge geometry |
 | `DriveTime`, `WalkTime`, `BikeTime` | Cost, minutes | `car_min`, `walk_min`, `bike_min` |
 | `Driving: Oneway`, `Cycling: Oneway` | Restriction | `oneway`, `bike_oneway` |
-| `Driving: Not Allowed`, `Walking: Not Allowed`, `Cycling: Not Allowed` | Restriction | `car_ok`, `foot_ok`, `bike_ok` |
+| `Driving: Not Allowed`, `Walking: Not Allowed`, `Cycling: Not Allowed` | Restriction | `car_ok`, `foot_ok`, `bike_ok` on roads and barriers; `car_r`, `bike_r` on turns |
 
 | Travel mode | Impedance | Restrictions | U-turns |
 |---|---|---|---|
@@ -175,8 +178,10 @@ How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
   route.travelMode = arcpy.nax.GetTravelModes(nd)["Walking"]
   ```
 
-- **As a service:** share the network dataset as a routing service to your ArcGIS Enterprise.
-  Follow Esri's documentation for your version.
+- **As a service:** run **Publish OSM Routing Services** to publish the network as your ArcGIS
+  Enterprise portal's routing services (Map Viewer directions and analysis, Route, Service Area,
+  Closest Facility and more), or to write a service definition for any ArcGIS Server site. See
+  [Publish routing services](docs/publish-routing-services.md).
 
 ## Limitations
 
