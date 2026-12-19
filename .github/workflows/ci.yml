@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.11 matches the Python shipped with ArcGIS Pro 3.x
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install numpy pytest ruff osmium
+      - name: Lint
+        run: ruff check .
+      - name: Download Monaco test extract
+        run: curl -fsSL -o tests/data/monaco.osm.pbf https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
+      - name: Unit tests
+        run: pytest -v

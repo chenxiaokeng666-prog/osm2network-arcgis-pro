@@ -1,0 +1,90 @@
+# Contributing
+
+Thanks for helping! This project turns OpenStreetMap data into ArcGIS Pro network
+datasets. Bug reports, OSM tagging fixes, documentation and new features are all welcome.
+
+## Ways to help
+
+- **Report a problem** with the *Bug report* issue form. Include your ArcGIS Pro version,
+  the extract you used and the geoprocessing messages.
+- **Improve the OSM rules** (speeds, access, one-way handling) in
+  [`osm2network/rules.py`](osm2network/rules.py). Explain the OSM tagging you rely on and link the
+  OSM wiki page.
+- **Improve the docs**: anything that confused you is worth a pull request.
+
+## Project layout
+
+| Path | What it is | Needs ArcGIS? |
+|---|---|---|
+| `OSM2Network.pyt` | The Python toolbox: tool dialogs and parameters only | yes |
+| `osm2network/arcgis_ops.py` | What each tool does with `arcpy` | yes |
+| `osm2network/pbf.py`, `osmxml.py` | OSM file readers (standard library only) | no |
+| `osm2network/rules.py` | OSM tags to access, direction and speed | no |
+| `osm2network/edges.py` | Splits ways into network edges, travel times | no |
+| `osm2network/template.py` | Adds costs, restrictions and travel modes to Pro's network template | no |
+| `tests/` | Offline unit tests (pytest) | no |
+| `tests/data/base_template_pro37.xml` | Network template exported by ArcGIS Pro 3.7, used by the template tests | no |
+| `tests/arcgis/smoke_test.py` | End-to-end test inside ArcGIS Pro: create, check and update | yes |
+| `tools/build_zip.py` | Builds the downloadable release ZIP | no |
+| `docs/user-guide.md`, `docs/images/` | Step-by-step guide and its screenshots | no |
+
+Keep `arcpy` out of every module except `arcgis_ops.py`, the toolbox and `tests/arcgis/`,
+so most of the code can be tested on any machine (and in CI).
+
+## Development setup
+
+You do not need ArcGIS Pro for most changes.
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install numpy pytest ruff osmium
+curl -fsSL -o tests/data/monaco.osm.pbf \
+  https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
+ruff check .
+pytest
+```
+
+To test inside ArcGIS Pro (needs the Network Analyst extension), from a command prompt:
+
+```bat
+"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\monaco.osm.pbf %TEMP%\osm2network-smoke
+```
+
+It must print `PASS`. While editing the toolbox in Pro, right-click the toolbox in the
+Catalog pane and choose **Refresh** to load your changes; the toolbox reloads its modules.
+
+## Pull requests
+
+1. Fork (or branch), and keep each pull request to one topic.
+2. Add or update tests. Pure-Python logic needs a unit test in `tests/`.
+3. Run `ruff check .` and `pytest`. If you changed the toolbox or `arcgis_ops.py`, also run the
+   ArcGIS smoke test and say which Pro version you used.
+4. Update `CHANGELOG.md` and the docs.
+5. Fill in the pull request template.
+
+## Releases
+
+1. Set `__version__` in `osm2network/__init__.py` and move the `Unreleased` entries in
+   `CHANGELOG.md` under the new version.
+2. After the change is merged, tag `main` with `vX.Y.Z` (the same version) and push the tag.
+3. The `release` workflow checks that the tag matches `__version__`, builds
+   `osm2network-arcgis-pro-X.Y.Z.zip` and publishes a GitHub release with the ZIP attached.
+
+Run `python tools/build_zip.py` to build the same ZIP locally in `dist/`.
+
+## Style
+
+- Python 3.9+ syntax (ArcGIS Pro 3.x ships Python 3.9 to 3.11+).
+- `ruff` settings live in `pyproject.toml`.
+- Tool labels, parameters and messages are in plain English; write messages a GIS user can act on.
+- Use small public extracts: the Monaco test extract in automated tests, and the Al Khobar
+  example (see the user guide) in documentation screenshots.
+
+## Privacy
+
+Never commit or attach portal URLs, user names, host names, IP addresses, licence information or
+non-public data, including in screenshots and logs.
+
+## Code of conduct
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).

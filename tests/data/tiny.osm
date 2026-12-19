@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made test network: a T junction, a one-way street, a footway and a motorway. -->
+<osm version="0.6" generator="osm2network tests">
+  <node id="1" lat="43.7300" lon="7.4200"/>
+  <node id="2" lat="43.7300" lon="7.4210"/>
+  <node id="3" lat="43.7300" lon="7.4220"/>
+  <node id="4" lat="43.7310" lon="7.4210"/>
+  <node id="5" lat="43.7320" lon="7.4210"/>
+  <node id="6" lat="43.7290" lon="7.4200"/>
+  <node id="7" lat="43.7290" lon="7.4220"/>
+  <node id="8" lat="43.7280" lon="7.4200"/>
+  <node id="9" lat="43.7280" lon="7.4220"/>
+  <node id="10" lat="43.7270" lon="7.4200"/>
+  <way id="100">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Main Street"/>
+  </way>
+  <way id="101">
+    <nd ref="2"/><nd ref="4"/><nd ref="5"/>
+    <tag k="highway" v="tertiary"/><tag k="oneway" v="yes"/><tag k="maxspeed" v="30"/>
+  </way>
+  <way id="102">
+    <nd ref="6"/><nd ref="7"/>
+    <tag k="highway" v="footway"/>
+  </way>
+  <way id="103">
+    <nd ref="8"/><nd ref="9"/>
+    <tag k="highway" v="motorway"/>
+  </way>
+  <way id="104">
+    <nd ref="1"/><nd ref="6"/><nd ref="8"/><nd ref="10"/>
+    <tag k="highway" v="service"/><tag k="access" v="private"/>
+  </way>
+  <way id="105">
+    <nd ref="3"/><nd ref="7"/>
+    <tag k="building" v="yes"/>
+  </way>
+  <way id="106">
+    <nd ref="3"/><nd ref="999"/>
+    <tag k="highway" v="residential"/><tag k="oneway" v="-1"/>
+  </way>
+</osm>

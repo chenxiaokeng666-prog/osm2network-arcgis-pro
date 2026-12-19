@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not paste portal URLs, user names, licence details
+        or other private information.
+  - type: input
+    id: pro
+    attributes:
+      label: ArcGIS Pro version
+      placeholder: "3.7"
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - 1. Download OSM Extract
+        - 2. Import OSM Roads
+        - 3. Add OSM Attribute Indexes
+        - 4. Create OSM Network Dataset
+        - Complete OSM Load Process
+        - Check OSM Network
+        - Python library (osm2network)
+    validations:
+      required: true
+  - type: input
+    id: data
+    attributes:
+      label: OSM extract
+      description: Name or public download link of the extract, and its size.
+      placeholder: "Geofabrik monaco-latest.osm.pbf, 0.6 MB"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Steps, what you expected, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Geoprocessing messages
+      description: Copy from the tool's "View Details" > Messages.
+      render: text

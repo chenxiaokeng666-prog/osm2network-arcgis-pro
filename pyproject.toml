@@ -1,0 +1,27 @@
+[project]
+name = "osm2network"
+dynamic = ["version"]
+description = "OpenStreetMap to Network Dataset for ArcGIS Pro"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "osmium"]
+
+[tool.setuptools.dynamic]
+version = { attr = "osm2network.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--ignore=tests/arcgis"
+
+[tool.ruff]
+line-length = 130
+target-version = "py39"
+extend-include = ["*.pyt"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E731"]

@@ -12,3 +12,4 @@ work/
 # ArcGIS Pro side files
 *.pyt.xml
 *.atbx.bak
+dist/

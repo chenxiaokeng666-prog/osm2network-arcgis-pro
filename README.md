@@ -1,3 +1,221 @@
-# osm2network-arcgis-pro
+# OSM2Network: OpenStreetMap to Network Dataset for ArcGIS Pro
 
-OpenStreetMap to Network Dataset for ArcGIS Pro.
+[![CI](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml)
+
+A Python toolbox for ArcGIS Pro that turns an OpenStreetMap extract (`.osm.pbf` or `.osm`) into a
+routable **network dataset** with **Driving**, **Walking** and **Cycling** travel modes, ready for
+Network Analyst (Route, Service Area, Closest Facility, OD Cost Matrix) and for sharing as a
+routing service.
+
+- **Runs inside ArcGIS Pro.** Built-in OSM readers, no Docker, no extra Python packages.
+- **Create and update.** *Create OSM Network Dataset* builds a network in one run;
+  *Update OSM Network Dataset* reloads it from a newer extract and keeps its name and travel modes,
+  so maps and services that use it keep working.
+- **Routable out of the box.** Car, foot and bicycle access, one-way streets, speeds from OSM
+  tags, and travel modes with sensible defaults.
+- **Built for the Pro version you run.** The network is created from a template that your own
+  ArcGIS Pro exports, so it follows that version's schema.
+- **Checked.** *Check OSM Network* solves random routes for every travel mode and reports how many
+  succeed.
+
+![Driving route across Al Khobar on the generated network](docs/images/map-route-driving.png)
+
+## Download and install
+
+1. Download `osm2network-arcgis-pro-<version>.zip` from the latest
+   [release](https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/latest)
+   (under **Assets**), or use **Code** > **Download ZIP** for the development version.
+2. Extract it to a local folder, for example `C:\GIS`. Keep `OSM2Network.pyt` next to the
+   `osm2network` folder.
+3. In ArcGIS Pro, open the **Catalog** pane, right-click **Toolboxes**, choose **Add Toolbox** and
+   select `OSM2Network.pyt`. Answer **Yes** when Pro asks whether you trust the toolbox.
+
+![OSM2Network toolbox in the Catalog pane](docs/images/install-toolbox-in-catalog.png)
+
+**New to it? Follow the [user guide](docs/user-guide.md).** It walks through every step with
+screenshots: install, get OSM data, create, check, route and update.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Tools](#tools)
+- [Results on Al Khobar](#results-on-al-khobar)
+- [What you get](#what-you-get)
+- [Use the network](#use-the-network)
+- [Limitations](#limitations)
+- [Development and contributing](#development-and-contributing)
+- [Credits and data licence](#credits-and-data-licence)
+
+## Requirements
+
+| | |
+|---|---|
+| ArcGIS Pro | 3.x, tested on 3.7 and 3.8 |
+| Licence | Any level for the import; the **Network Analyst** extension to create, update, build and check the network |
+| Input | An OpenStreetMap extract, `.osm.pbf` (recommended) or `.osm` XML |
+| Disk and memory | A small city needs a few MB. A large country needs several GB of memory; clip the extract to your area first |
+
+## Quick start
+
+1. Get an extract for your area, for example from [Geofabrik](https://download.geofabrik.de/)
+   (or use **1. Download OSM Extract**). Start small: a city such as Al Khobar is about 5 MB.
+2. Create a file geodatabase, or use the project's default one.
+3. Open **Create OSM Network Dataset**, set **Input OSM File** and **Output File Geodatabase**,
+   and click **Run**. Leave the other parameters at their defaults.
+
+   ![Create OSM Network Dataset dialog](docs/images/tool-create-osm-network-dataset.png)
+
+4. The network dataset is added to the map. Run **Check OSM Network** on it to confirm that routes
+   solve, then use it with any Network Analyst tool.
+5. When OpenStreetMap changes, run **Update OSM Network Dataset** with a newer extract.
+
+## Tools
+
+| Tool | What it does | Network Analyst |
+|---|---|---|
+| **Create OSM Network Dataset** | Builds a ready-to-use network dataset from an OSM file (runs steps 2 to 4) | yes |
+| **Update OSM Network Dataset** | Reloads the roads of an existing network from a newer OSM file and rebuilds it; names, attributes and travel modes stay the same | yes |
+| **Check OSM Network** | Solves random routes per travel mode and reports the success rate; can save the routes | yes |
+| **Step by step** > **1. Download OSM Extract** | Downloads an `.osm.pbf` file from a URL | no |
+| **Step by step** > **2. Import OSM Roads** | Reads the OSM file and writes a routable road feature class | no |
+| **Step by step** > **3. Add OSM Attribute Indexes** | Indexes the fields the network reads | no |
+| **Step by step** > **4. Build OSM Network Dataset** | Creates and builds the network dataset with costs, restrictions and travel modes | yes |
+
+Each tool, its parameters and its output are shown step by step in the
+[user guide](docs/user-guide.md).
+
+**Keep Only the Largest Connected Network** (on by default in Create, Update and Import):
+extracts are clipped at their boundary, and OSM has private or isolated pieces such as garages
+and ramps. They leave small islands and one-way traps that a route can enter but never leave.
+With this option each mode keeps its largest strongly connected network and the other edges are
+marked as not allowed for that mode; the edges stay in the data. On Al Khobar it closes 893 of
+18,263 edges for driving, and every test route solves. Details in
+[docs/how-it-works.md](docs/how-it-works.md#largest-connected-network).
+
+Result of **Check OSM Network** on Al Khobar:
+
+```
+Driving: 50 of 50 routes solved
+Walking: 50 of 50 routes solved
+Cycling: 50 of 50 routes solved
+```
+
+## Results on Al Khobar
+
+The examples use Al Khobar, Saudi Arabia: the Geofabrik GCC States extract clipped to the city
+(about 5 MB). 6,022 OSM ways became 18,263 network edges in 14 seconds. Roads drawn by `highway`
+class:
+
+![Roads imported from OpenStreetMap, Al Khobar](docs/images/map-roads.png)
+
+One route per travel mode between the Khobar Water Tower and Al-Rashed Mall, solved on the
+generated network:
+
+| Driving | Walking | Cycling |
+|---|---|---|
+| ![Driving route](docs/images/map-route-driving.png) | ![Walking route](docs/images/map-route-walking.png) | ![Cycling route](docs/images/map-route-cycling.png) |
+| 7.4 min, 7.55 km | 81.0 min, 6.75 km | 27.7 min, 6.92 km |
+
+Each mode follows its own rules: cars must respect one-way streets and stay on roads open to
+them, pedestrians may use footways and steps, and bicycles avoid steps and ride slowly through
+pedestrian areas.
+
+## What you get
+
+```
+<your>.gdb
+└── OSM                 feature dataset, projected coordinate system
+    ├── Roads           one line per network edge, with OSM attributes and travel times
+    ├── OSM_ND          network dataset
+    └── OSM_ND_Junctions
+```
+
+| Network attribute | Type | Source |
+|---|---|---|
+| `Length` | Cost, metres | Edge geometry |
+| `DriveTime`, `WalkTime`, `BikeTime` | Cost, minutes | `car_min`, `walk_min`, `bike_min` |
+| `Driving: Oneway`, `Cycling: Oneway` | Restriction | `oneway`, `bike_oneway` |
+| `Driving: Not Allowed`, `Walking: Not Allowed`, `Cycling: Not Allowed` | Restriction | `car_ok`, `foot_ok`, `bike_ok` |
+
+| Travel mode | Impedance | Restrictions | U-turns |
+|---|---|---|---|
+| Driving (default) | DriveTime | Driving: Oneway, Driving: Not Allowed | At dead ends and intersections |
+| Walking | WalkTime | Walking: Not Allowed | Allowed |
+| Cycling | BikeTime | Cycling: Oneway, Cycling: Not Allowed | At dead ends and intersections |
+
+Every field, tag rule and default speed is documented in [docs/data-model.md](docs/data-model.md).
+How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
+
+## Use the network
+
+- **In ArcGIS Pro:** on the **Analysis** tab, set **Network Analysis** > **Network Data Source**
+  to the network dataset, then pick a solver (Route, Service Area, Closest Facility and others)
+  and the Driving, Walking or Cycling travel mode. See
+  [user guide, step 7](docs/user-guide.md#step-7-solve-a-route).
+- **In Python:**
+
+  ```python
+  import arcpy
+  nd = r"C:\GIS\AlKhobar\AlKhobar.gdb\OSM\OSM_ND"
+  route = arcpy.nax.Route(nd)
+  route.travelMode = arcpy.nax.GetTravelModes(nd)["Walking"]
+  ```
+
+- **As a service:** share the network dataset as a routing service to your ArcGIS Enterprise.
+  Follow Esri's documentation for your version.
+
+## Limitations
+
+- Turn restrictions (OSM `restriction` relations), traffic and time-dependent speeds are not
+  modelled yet.
+- Speeds are simplified defaults per road class, capped by `maxspeed`. Tune them in
+  [`osm2network/rules.py`](osm2network/rules.py) for your region.
+- No elevation: connectivity is by shared OSM nodes, so bridges and tunnels connect only where
+  OSM says they do.
+- The built-in readers are pure Python. Large countries take minutes and a lot of memory; clip
+  your extract (for example with `osmium extract`) to the area you need.
+
+## Development and contributing
+
+Most of the code is plain Python and is tested without ArcGIS Pro:
+
+```bash
+pip install numpy pytest ruff osmium
+curl -fsSL -o tests/data/monaco.osm.pbf \
+  https://raw.githubusercontent.com/Project-OSRM/osrm-backend/master/test/data/monaco.osm.pbf
+ruff check .
+pytest
+```
+
+The end-to-end test runs inside ArcGIS Pro with Network Analyst and must print `PASS`:
+
+```bat
+"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tests\arcgis\smoke_test.py tests\data\monaco.osm.pbf %TEMP%\osm2network-smoke
+```
+
+Releases are built by GitHub Actions: pushing a tag `vX.Y.Z` that matches
+`osm2network.__version__` builds the ZIP with `python tools/build_zip.py` and attaches it to a
+GitHub release.
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report security problems as described in
+[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Credits and data licence
+
+The idea of a geoprocessing toolbox that builds a network dataset from OpenStreetMap comes from
+the *OpenStreetMap Models* toolbox in
+[GASCUK/OpenStreetMap-ArcGIS](https://github.com/GASCUK/OpenStreetMap-ArcGIS). That toolbox ran
+on ArcMap with the ArcGIS Editor for OpenStreetMap and does not run in ArcGIS Pro. OSM2Network is
+an independent implementation for ArcGIS Pro and contains no code from it. Default speeds are
+adapted from the [OSRM](https://github.com/Project-OSRM/osrm-backend) profiles.
+
+Map data in the screenshots and in the test extract is © OpenStreetMap contributors, available
+under the [Open Database License](https://www.openstreetmap.org/copyright). Networks you build
+from OpenStreetMap are derived databases: keep the attribution when you share or publish them.
+
+ArcGIS and ArcGIS Pro are trademarks of Esri. This project is not affiliated with or endorsed by
+Esri.
+
+The licence of this project has not been chosen yet.
