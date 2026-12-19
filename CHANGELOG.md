@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Badges at the top of the README: release, ArcGIS Pro versions, Network Analyst, Python,
+  platform and data licence.
 - Download button at the top of the README. Each release also carries the ZIP under a fixed
   name, `osm2network-arcgis-pro.zip`, so the button always gets the latest version.
 
