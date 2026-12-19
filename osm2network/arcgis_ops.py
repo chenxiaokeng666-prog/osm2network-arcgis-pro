@@ -77,6 +77,59 @@ def _ensure_gdb(gdb):
     return gdb
 
 
+def _dataset_name(path):
+    """Name of a feature class in a feature dataset as the geodatabase lists it.
+
+    In an enterprise geodatabase names are qualified (database.owner.Roads or
+    OWNER.Roads) and network tools only accept the qualified form, which
+    Describe does not return for a path built from the plain name.
+    """
+    fds, name = os.path.split(path)
+    gdb, fds_name = os.path.split(fds)
+    plain = name.split(".")[-1].lower()
+    saved = arcpy.env.workspace
+    try:
+        arcpy.env.workspace = gdb
+        for fc in arcpy.ListFeatureClasses(feature_dataset=fds_name) or []:
+            if fc.split(".")[-1].lower() == plain:
+                return fc
+    finally:
+        arcpy.env.workspace = saved
+    return name
+
+
+def _delete_scratch(path):
+    """Delete an intermediate dataset; a lock on it only leaves a warning."""
+    try:
+        arcpy.management.Delete(path)
+    except arcpy.ExecuteError:
+        arcpy.AddWarning("Could not delete the intermediate dataset %s" % path)
+
+
+def _barrier_fields(fc):
+    """Barrier field names, mapped to the names an existing feature class uses.
+
+    Networks made by version 0.1.x call the access field "access",
+    a reserved word in Oracle.
+    """
+    names = [f[0] for f in E.BARRIER_FIELDS]
+    if not arcpy.ListFields(fc, "osm_access") and arcpy.ListFields(fc, "access"):
+        names = ["access" if n == "osm_access" else n for n in names]
+    return names
+
+
+def _is_enterprise(path):
+    """True when path is in an enterprise (remote) geodatabase."""
+    while path:
+        if arcpy.Exists(path) and arcpy.Describe(path).dataType == "Workspace":
+            return arcpy.Describe(path).workspaceType == "RemoteDatabase"
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
+    return False
+
+
 def _link_turns(turns):
     """Update By Geometry on a turn feature class; warn about turns it could not link to edges."""
     result = arcpy.na.UpdateByGeometry(turns)
@@ -109,6 +162,20 @@ def _relink_turns(nd, turns):
     for i in range(result.messageCount):
         if result.getSeverity(i) == 1:
             arcpy.AddWarning(result.getMessage(i))
+
+
+def _register_as_versioned(fds):
+    """Register an enterprise feature dataset as traditional versioned, once.
+
+    In an enterprise geodatabase a network dataset is created on nonversioned
+    data, but its sources can only be edited (Update By Geometry, reloading
+    the roads) when they are registered as traditional versioned.
+    """
+    if not arcpy.Describe(fds).isVersioned:
+        _progress("Registering %s as versioned (traditional)" % fds)
+        # Registering needs an exclusive schema lock; drop this process's cached connections first.
+        arcpy.management.ClearWorkspaceCache()
+        arcpy.management.RegisterAsVersioned(fds, "NO_EDITS_TO_BASE")
 
 
 def _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers=(), profile=rules.DEFAULT_PROFILE):
@@ -149,7 +216,7 @@ def extra_names(roads):
     return roads + "_Barriers", roads + "_Turns"
 
 
-def _load_extras(roads, barriers, turns, spatial_ref, replace=False):
+def _load_extras(roads, barriers, turns, spatial_ref, replace=False, versioned=False):
     """Write barriers (points) and turns (polylines) into the feature dataset of roads.
 
     Geometries are projected from WGS 84 in memory, which avoids scratch
@@ -170,10 +237,10 @@ def _load_extras(roads, barriers, turns, spatial_ref, replace=False):
     # sources of an existing network dataset can only be edited in an edit session
     editor = arcpy.da.Editor(os.path.dirname(fds)) if replace else None
     if editor:
-        editor.startEditing(False, False)
+        editor.startEditing(False, versioned)
         editor.startOperation()
     try:
-        with arcpy.da.InsertCursor(b_fc, ["SHAPE@"] + [f[0] for f in E.BARRIER_FIELDS]) as cur:
+        with arcpy.da.InsertCursor(b_fc, ["SHAPE@"] + _barrier_fields(b_fc)) as cur:
             for r in barriers:
                 g = arcpy.PointGeometry(arcpy.Point(r.lon, r.lat), wgs84).projectAs(spatial_ref)
                 cur.insertRow([g] + list(r.values))
@@ -240,7 +307,7 @@ def import_osm(osm_file, gdb, fds_name=DEFAULT_FDS, roads_name=DEFAULT_ROADS,
     turns = E.build_turns(edge_list, restrictions, log=_msg)
     _progress("Projecting to %s" % spatial_ref.name)
     arcpy.management.Project(tmp_fc, roads, spatial_ref)
-    arcpy.management.Delete(tmp_fc)
+    _delete_scratch(tmp_fc)
     _load_extras(roads, barriers, turns, spatial_ref)
     _msg("Roads written to %s in %.1f s" % (roads, time.time() - t0))
     return roads
@@ -340,7 +407,7 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
     _check_na()
     try:
         fds = os.path.dirname(roads)
-        source = os.path.basename(roads)
+        source = _dataset_name(roads)
         nd = os.path.join(fds, network_name)
         if arcpy.Exists(nd):
             arcpy.management.Delete(nd)
@@ -349,8 +416,8 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
         out_xml = template_out or os.path.join(work, "osm_network.xml")
 
         barriers, turns = [p for p in extra_names(roads)]
-        junction_source = os.path.basename(barriers) if arcpy.Exists(barriers) else None
-        turn_source = os.path.basename(turns) if arcpy.Exists(turns) else None
+        junction_source = _dataset_name(barriers) if arcpy.Exists(barriers) else None
+        turn_source = _dataset_name(turns) if arcpy.Exists(turns) else None
         sources = [source] + [x for x in (junction_source, turn_source) if x]
         _progress("Creating a plain network to read Pro's template format")
         arcpy.na.CreateNetworkDataset(fds, network_name, sources, "NO_ELEVATION")
@@ -361,14 +428,18 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
             _time_zone_table(os.path.dirname(fds), time_zone)
             _msg("Time zone: " + time_zone)
         _progress("Adding costs, restrictions, travel modes and directions to the template")
-        T.build_file(base_xml, out_xml, source, time_zone=bool(time_zone),
-                     junction_source=junction_source, turn_source=turn_source)
+        # templates name sources without the database and owner qualifiers
+        plain = lambda n: n.split(".")[-1] if n else n
+        T.build_file(base_xml, out_xml, plain(source), time_zone=bool(time_zone),
+                     junction_source=plain(junction_source), turn_source=plain(turn_source))
 
         _progress("Creating the network dataset from the template")
         arcpy.na.CreateNetworkDatasetFromTemplate(out_xml, fds)
         _progress("Building the network dataset")
         t = time.time()
         arcpy.na.BuildNetwork(nd)
+        if _is_enterprise(fds):
+            _register_as_versioned(fds)
         if turn_source:
             _relink_turns(nd, turns)
         _msg("Built %s in %.1f s" % (nd, time.time() - t))
@@ -431,13 +502,16 @@ def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAUL
         tmp_proj = arcpy.CreateUniqueName("osm_roads_proj", arcpy.env.scratchGDB)
         _progress("Projecting to %s" % sr.name)
         arcpy.management.Project(tmp_fc, tmp_proj, sr)
-        arcpy.management.Delete(tmp_fc)
+        _delete_scratch(tmp_fc)
 
+        versioned = _is_enterprise(fds)
+        if versioned:
+            _register_as_versioned(fds)
         _progress("Replacing the roads in " + roads)
         # Sources of a network dataset can only be edited in an edit session.
         gdb = os.path.dirname(fds)
         editor = arcpy.da.Editor(gdb)
-        editor.startEditing(False, False)
+        editor.startEditing(False, versioned)
         editor.startOperation()
         try:
             for fc in [roads] + ([b_fc, t_fc] if has_extras else []):
@@ -451,9 +525,9 @@ def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAUL
             editor.stopEditing(False)
             raise
         arcpy.management.Append(tmp_proj, roads, "NO_TEST")
-        arcpy.management.Delete(tmp_proj)
+        _delete_scratch(tmp_proj)
         if has_extras:
-            _load_extras(roads, barriers, turns, sr, replace=True)
+            _load_extras(roads, barriers, turns, sr, replace=True, versioned=versioned)
         after = int(arcpy.management.GetCount(roads)[0])
         _msg("Edges: %d before, %d after" % (before, after))
 

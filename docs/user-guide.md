@@ -121,6 +121,9 @@ geodatabase, or create one: in **Catalog**, right-click **Databases** (or a fold
 Use one geodatabase per network. Feature class names are unique across a whole file geodatabase,
 so two imports cannot share one.
 
+You can also write to an enterprise geodatabase (PostgreSQL, SQL Server or Oracle) through a
+database connection file (`.sde`). See [Enterprise geodatabases](enterprise-geodatabases.md).
+
 ## Step 5. Create the network dataset
 
 1. Double-click **Create OSM Network Dataset**.
@@ -131,7 +134,7 @@ so two imports cannot share one.
    | Parameter | What to enter |
    |---|---|
    | Input OSM File | Your `.osm.pbf` or `.osm` file |
-   | Output File Geodatabase | The geodatabase from step 4 |
+   | Output Geodatabase | The geodatabase from step 4 |
    | Feature Dataset Name | Default `OSM` |
    | Network Dataset Name | Default `OSM_ND` |
    | Coordinate System | Leave empty to use the WGS 84 UTM zone at the center of your data, or pick a projected coordinate system |

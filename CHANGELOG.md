@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows
   by binary search instead of `np.isin`, and strongly connected components with
   `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
   Python stages for the Riyadh benchmark extract: 24.7 s -> 13.4 s.
+- The barrier field for the OSM `access` tag is now `osm_access` (`ACCESS` is reserved in Oracle).
+  Update OSM Network Dataset still fills networks made by 0.1.x, which call it `access`.
+- An intermediate dataset that cannot be deleted (locked by another process) now gives a warning
+  instead of failing the tool.
 
 ### Added
 - Speed benchmark scripts for ArcGIS Pro in `tests/arcgis/`: `perf_build.py` (wall time of each
@@ -27,6 +31,11 @@ All notable changes are listed here. The format follows
   "no releases or repo not found" while the repository is private.
 
 ### Added
+- Enterprise geodatabases (PostgreSQL, SQL Server, Oracle): Create, Update and Check OSM Network
+  work with a database connection (`.sde`). Source names are qualified by the owner, the network
+  is created on nonversioned data and the feature dataset is then registered as traditional
+  versioned so turns can be linked and the roads reloaded. See
+  [Enterprise geodatabases](docs/enterprise-geodatabases.md).
 - `NOTICE` with the data licences (OpenStreetMap, ODbL) and credits; shipped in the release ZIP.
 - `tools/check_public.py`, run by CI on every pull request, fails when files or commit messages
   contain private details (AI session links, private IP addresses, home folders).

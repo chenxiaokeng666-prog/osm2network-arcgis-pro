@@ -99,8 +99,8 @@ class ImportOSMRoads(object):
 
     def getParameterInfo(self):
         osm = _osm_file_param()
-        gdb = _param("out_gdb", "Output File Geodatabase", "DEWorkspace")
-        gdb.filter.list = ["Local Database"]
+        gdb = _param("out_gdb", "Output Geodatabase", "DEWorkspace")
+        gdb.filter.list = ["Local Database", "Remote Database"]
         fds = _param("feature_dataset", "Feature Dataset Name", "GPString")
         fds.value = arcgis_ops.DEFAULT_FDS
         sr = _param("spatial_reference", "Coordinate System", "GPSpatialReference", required=False)
@@ -178,8 +178,8 @@ class CreateOSMNetworkDataset(object):
 
     def getParameterInfo(self):
         osm = _osm_file_param()
-        gdb = _param("out_gdb", "Output File Geodatabase", "DEWorkspace")
-        gdb.filter.list = ["Local Database"]
+        gdb = _param("out_gdb", "Output Geodatabase", "DEWorkspace")
+        gdb.filter.list = ["Local Database", "Remote Database"]
         fds = _param("feature_dataset", "Feature Dataset Name", "GPString")
         fds.value = arcgis_ops.DEFAULT_FDS
         name = _param("network_name", "Network Dataset Name", "GPString")

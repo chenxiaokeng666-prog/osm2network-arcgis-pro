@@ -12,6 +12,10 @@
     └── OSM_ND               network dataset
 ```
 
+In an enterprise geodatabase the names are qualified by the owner (for example
+`OWNER.Roads`) and the feature dataset is registered as traditional versioned, see
+[Enterprise geodatabases](enterprise-geodatabases.md).
+
 Names in *italics* below are tool defaults; you can change the feature dataset and network names.
 
 ## Roads fields
@@ -143,7 +147,7 @@ stops at a barrier whose `*_ok` field is 0.
 
 | Field | Meaning |
 |---|---|
-| `osm_id`, `barrier`, `access` | OSM node id and tags |
+| `osm_id`, `barrier`, `osm_access` | OSM node id and tags (`osm_access` is the `access` tag; networks made by 0.1.x call this field `access`, which Oracle does not allow) |
 | `car_ok`, `foot_ok`, `bike_ok` | 1 when the mode may pass |
 
 | Barrier | Car | Walk | Bicycle |

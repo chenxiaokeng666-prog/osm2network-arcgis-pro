@@ -316,7 +316,7 @@ def keep_largest_components(edges, log=print, barriers=()):
 BARRIER_FIELDS = [
     ("osm_id", "DOUBLE", None, "OSM node id"),
     ("barrier", "TEXT", 32, "Barrier type"),
-    ("access", "TEXT", 32, "Access"),
+    ("osm_access", "TEXT", 32, "OSM access"),
     ("car_ok", "SHORT", None, "Car may pass"),
     ("foot_ok", "SHORT", None, "Walking may pass"),
     ("bike_ok", "SHORT", None, "Cycling may pass"),

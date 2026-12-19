@@ -39,8 +39,10 @@ _PROFILE = ("The car speed profile used where a road has no usable maxspeed tag.
 _TZ = ("The time zone of the roads, as a Windows time zone name. It is stored in the network's time "
        "zone table, so times of day in analyses (and routing services) are read in local time. "
        "Default: UTC.", None)
-_GDB = ("An existing file geodatabase to write to. Create one first in the Catalog pane "
-        "(right-click a folder > New > File Geodatabase).", None)
+_GDB = ("An existing geodatabase to write to: a file geodatabase (create one in the Catalog pane: "
+        "right-click a folder > New > File Geodatabase) or an enterprise geodatabase connection "
+        "(.sde) whose user can create feature datasets. In an enterprise geodatabase the feature "
+        "dataset is registered as traditional versioned once the network is built.", None)
 _FDS = ("The feature dataset that holds the roads and the network dataset. Default: OSM.", None)
 _SR = ("The projected coordinate system of the feature dataset. Leave it empty to use the UTM zone at "
        "the center of the data, which gives correct lengths in meters.",
@@ -63,6 +65,10 @@ TOOLS = {
             "travel modes.",
             "The network is built from a template that the running ArcGIS Pro exports, so it matches "
             "your Pro version.",
+            "In an enterprise geodatabase (PostgreSQL, SQL Server, Oracle) the network is created on "
+            "nonversioned data, as Create Network Dataset requires, and the feature dataset is then "
+            "registered as traditional versioned, the only editing model network datasets support "
+            "there, so turns can be linked and Update OSM Network Dataset can reload the roads.",
             "Requires the Network Analyst extension.",
             "The network is derived from OpenStreetMap data: keep the attribution "
             "\"(c) OpenStreetMap contributors\" on maps, layouts and services that use it.",
@@ -98,6 +104,9 @@ TOOLS = {
             "Stop any service that uses the network before you run the tool: the roads are replaced "
             "and the network is rebuilt in place.",
             "Use an OSM file that covers the same area as the original one.",
+            "In an enterprise geodatabase the roads are replaced in an edit session on the version "
+            "of the connection (traditional versioning); reconcile, post and compress as usual "
+            "afterwards.",
             "Requires the Network Analyst extension.",
         ],
         "tags": ["update", "refresh", "network dataset", "OpenStreetMap"],

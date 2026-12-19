@@ -73,8 +73,9 @@ screenshots: install, get OSM data, create, check, route and update.
 
 1. Get an extract for your area, for example from [Geofabrik](https://download.geofabrik.de/)
    (or use **1. Download OSM Extract**). Start small: a city such as Al Khobar is about 5 MB.
-2. Create a file geodatabase, or use the project's default one.
-3. Open **Create OSM Network Dataset**, set **Input OSM File** and **Output File Geodatabase**,
+2. Create a file geodatabase, or use the project's default one (an enterprise geodatabase
+   connection works too, see [Enterprise geodatabases](docs/enterprise-geodatabases.md)).
+3. Open **Create OSM Network Dataset**, set **Input OSM File** and **Output Geodatabase**,
    and click **Run**. Leave the other parameters at their defaults.
 
    ![Create OSM Network Dataset dialog](docs/images/tool-create-osm-network-dataset.png)
