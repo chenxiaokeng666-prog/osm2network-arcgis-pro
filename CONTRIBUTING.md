@@ -64,7 +64,6 @@ Catalog pane and choose **Refresh** to load your changes; the toolbox reloads it
 
 1. Set `__version__` in `osm2network/__init__.py` and move the `Unreleased` entries in
    `CHANGELOG.md` under the new version.
-   Update the version on the **Release** badge at the top of `README.md`.
 2. After the change is merged, tag `main` with `vX.Y.Z` (the same version) and push the tag.
 3. The `release` workflow checks that the tag matches `__version__`, builds
    `osm2network-arcgis-pro-X.Y.Z.zip` and publishes a GitHub release with the ZIP attached.

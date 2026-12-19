@@ -1,5 +1,11 @@
 # Security policy
 
+## Supported versions
+
+Only the latest release receives fixes.
+
+## Reporting a vulnerability
+
 Please report security problems privately through GitHub's
 **Security > Report a vulnerability** form in this repository, not in a public issue.
 

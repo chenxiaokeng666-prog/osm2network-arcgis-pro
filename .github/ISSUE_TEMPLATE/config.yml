@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/iiiMohammed/osm2network-arcgis-pro/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Read the user guide
+    url: https://github.com/iiiMohammed/osm2network-arcgis-pro/blob/main/docs/user-guide.md
+    about: Step-by-step install and use, troubleshooting and FAQ.

@@ -8,11 +8,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   zip:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,6 +26,10 @@ jobs:
         run: |
           v=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('osm2network/__init__.py').read()).group(1))")
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match version $v"; exit 1; }
+      - name: Run the tests
+        run: |
+          pip install numpy pytest osmium
+          pytest -q
       - name: Build ZIP
         id: build
         run: echo "zip=$(python tools/build_zip.py dist)" >> "$GITHUB_OUTPUT"

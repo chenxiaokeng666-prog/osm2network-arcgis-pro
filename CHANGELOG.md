@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-19
+
 ### Added
 - Apache License 2.0 (`LICENSE`), included in the release ZIP, with a licence badge in the README.
 - Badges at the top of the README: release, ArcGIS Pro versions, Network Analyst, Python,
@@ -13,7 +15,16 @@ All notable changes are listed here. The format follows
 - Download button at the top of the README. Each release also carries the ZIP under a fixed
   name, `osm2network-arcgis-pro.zip`, so the button always gets the latest version.
 
+- Dependabot keeps the GitHub Actions up to date.
+- Issue form links for private security reports and the user guide; supported versions in
+  `SECURITY.md`.
+
 ### Changed
+- The release workflow runs the tests before it publishes, and only its job can write to the
+  repository. CI cancels outdated runs and has a 10-minute limit.
+- The bug report form lists the current tool names.
+- The Release badge shows the latest release automatically.
+- The README says where to put the OpenStreetMap attribution.
 - Tests and CI use the roads of central Amsterdam (`tests/data/amsterdam-centre-roads.osm.pbf`,
   1 MB, committed) instead of downloading the Monaco extract. Amsterdam had the most complete road
   tags of eight cities compared. New tests check every edge against the tags of its OSM way
@@ -44,3 +55,7 @@ First release.
 - Unit tests (OSM readers, tag rules, edges, connected-network filter, template builder against a
   template exported by ArcGIS Pro 3.7, ZIP build), an ArcGIS Pro smoke test covering create,
   check and update, and GitHub Actions CI.
+
+[Unreleased]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/tag/v0.1.0

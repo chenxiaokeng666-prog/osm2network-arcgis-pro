@@ -19,12 +19,13 @@ body:
     attributes:
       label: Tool
       options:
+        - Create OSM Network Dataset
+        - Update OSM Network Dataset
+        - Check OSM Network
         - 1. Download OSM Extract
         - 2. Import OSM Roads
         - 3. Add OSM Attribute Indexes
-        - 4. Create OSM Network Dataset
-        - Complete OSM Load Process
-        - Check OSM Network
+        - 4. Build OSM Network Dataset
         - Python library (osm2network)
     validations:
       required: true
@@ -33,7 +34,7 @@ body:
     attributes:
       label: OSM extract
       description: Name or public download link of the extract, and its size.
-      placeholder: "Geofabrik monaco-latest.osm.pbf, 0.6 MB"
+      placeholder: "Geofabrik netherlands-latest.osm.pbf clipped to Amsterdam, 5 MB"
   - type: textarea
     id: what
     attributes:
