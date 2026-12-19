@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made test area for the data-quality report: a 1 km ring of major roads,
+     a stub that stops 3 m short of another road (near miss) and an island. -->
+<osm version="0.6" generator="osm2network tests">
+  <node id="1" lat="26.2800" lon="50.2000"/>
+  <node id="2" lat="26.2800" lon="50.2100"/>
+  <node id="3" lat="26.2900" lon="50.2100"/>
+  <node id="4" lat="26.2900" lon="50.2000"/>
+  <node id="5" lat="26.2800" lon="50.2050"/>
+  <node id="6" lat="26.2850" lon="50.2050"/>
+  <node id="7" lat="26.2850" lon="50.20503"/>
+  <node id="8" lat="26.2850" lon="50.2100"/>
+  <node id="9" lat="26.2870" lon="50.2030"/>
+  <node id="10" lat="26.2875" lon="50.2035"/>
+  <way id="201">
+    <nd ref="1"/><nd ref="5"/><nd ref="2"/>
+    <tag k="highway" v="primary"/><tag k="name" v="طريق الملك فهد"/><tag k="name:en" v="King Fahd Road"/>
+    <tag k="maxspeed" v="80"/><tag k="lanes" v="3"/>
+  </way>
+  <way id="202">
+    <nd ref="2"/><nd ref="8"/><nd ref="3"/>
+    <tag k="highway" v="primary"/><tag k="name" v="شارع الأمير تركي"/><tag k="maxspeed" v="60"/>
+  </way>
+  <way id="203">
+    <nd ref="3"/><nd ref="4"/>
+    <tag k="highway" v="primary"/>
+  </way>
+  <way id="204">
+    <nd ref="4"/><nd ref="1"/>
+    <tag k="highway" v="secondary"/><tag k="name" v="Prince Street"/><tag k="oneway" v="no"/>
+  </way>
+  <way id="205">
+    <nd ref="5"/><nd ref="6"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="206">
+    <nd ref="7"/><nd ref="8"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="207">
+    <nd ref="9"/><nd ref="10"/>
+    <tag k="highway" v="residential"/>
+  </way>
+</osm>

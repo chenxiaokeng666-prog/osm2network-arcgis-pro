@@ -91,6 +91,7 @@ screenshots: install, get OSM data, create, check, route and update.
 | **Update OSM Network Dataset** | Reloads the roads of an existing network from a newer OSM file and rebuilds it; names, attributes and travel modes stay the same | yes |
 | **Check OSM Network** | Solves random routes per travel mode and reports the success rate; can save the routes | yes |
 | **Publish OSM Routing Services** | Checks a network against what ArcGIS Enterprise routing services need, then publishes it as your portal's routing services or writes a service definition (.sd) with the network analysis capability | yes |
+| **Check OSM Data Quality** | Reports name (Arabic and English), speed limit, lane and one-way coverage, islands, dead ends and near misses in an OSM file; can save the problems as points | no |
 | **Step by step** > **1. Download OSM Extract** | Downloads an `.osm.pbf` file from a URL | no |
 | **Step by step** > **2. Import OSM Roads** | Reads the OSM file and writes a routable road feature class | no |
 | **Step by step** > **3. Add OSM Attribute Indexes** | Indexes the fields the network reads | no |
@@ -206,6 +207,10 @@ pip install numpy pytest ruff osmium
 ruff check .
 pytest
 ```
+
+Every pull request also routes a fixed set of trips and fails if travel times leave their
+expected range. A **Benchmark** workflow does the same on Al Khobar and Riyadh. See
+[docs/quality-and-benchmark.md](docs/quality-and-benchmark.md).
 
 The end-to-end test runs inside ArcGIS Pro with Network Analyst and must print `PASS`:
 

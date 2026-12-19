@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Check OSM Data Quality** tool and `osm2network/quality.py`: coverage of names (Arabic and
+  English), maxspeed, lanes and one-way tags per road class, islands and one-way traps per travel
+  mode, dead ends and near misses, with issue points to fix in OSM.
+- Fixed origin-destination benchmark (`osm2network/odbench.py`, `tools/od_benchmark.py`,
+  `benchmarks/od/`). Every pull request checks 60 Amsterdam trips. A **Benchmark** workflow checks
+  300 trips each in Al Khobar and Riyadh on pinned extracts. See `docs/quality-and-benchmark.md`.
 - **Publish OSM Routing Services** tool: checks a network against the requirements of ArcGIS
   Enterprise routing services, then runs the portal's *Publish Routing Services* task (ArcGIS
   Enterprise 11.0 or later) or writes an offline service definition with the network analysis

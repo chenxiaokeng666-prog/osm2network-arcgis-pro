@@ -1,0 +1,87 @@
+name: Benchmark
+
+# Data-quality report and fixed OD benchmark on Saudi cities (Al Khobar-Dammam-Dhahran and Riyadh).
+# The OSM extracts are pinned: the first run builds them from Geofabrik and stores them as assets of a
+# pre-release named by DATA_TAG, so every later run routes on exactly the same data. To move to newer
+# data, change DATA_TAG, let the run build it, then rebaseline the CSVs in benchmarks/od/.
+on:
+  pull_request:
+    paths:
+      - "osm2network/**"
+      - "benchmarks/**"
+      - "tools/od_benchmark.py"
+      - ".github/workflows/benchmark.yml"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DATA_TAG: bench-data-2026-12-19
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the pinned extracts if they do not exist yet
+        run: |
+          if gh release view "$DATA_TAG" >/dev/null 2>&1; then echo "using $DATA_TAG"; exit 0; fi
+          sudo apt-get install -y -q osmium-tool
+          curl -sSfL --retry 5 -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
+          (osmium fileinfo -g header.option.osmosis_replication_timestamp gcc.osm.pbf || date -u +%F) | tee stamp.txt
+          osmium tags-filter -o roads.osm.pbf gcc.osm.pbf w/highway
+          # lon_min,lat_min,lon_max,lat_max
+          osmium extract -s complete_ways -b 49.95,26.10,50.30,26.50 roads.osm.pbf -o khobar.osm.pbf
+          osmium extract -s complete_ways -b 46.45,24.45,47.00,24.95 roads.osm.pbf -o riyadh.osm.pbf
+          ls -la khobar.osm.pbf riyadh.osm.pbf
+          gh release create "$DATA_TAG" khobar.osm.pbf riyadh.osm.pbf --prerelease \
+            --title "Benchmark data $DATA_TAG" \
+            --notes "Pinned OSM road extracts for the OD benchmark (not a toolbox release). Source: Geofabrik GCC states, OSM timestamp $(cat stamp.txt). (c) OpenStreetMap contributors, ODbL 1.0."
+
+  bench:
+    needs: data
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        city: [khobar, riyadh]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install numpy scipy
+      - name: Download the pinned extract
+        run: gh release download "$DATA_TAG" -p "${{ matrix.city }}.osm.pbf"
+      - name: Data-quality report
+        run: |
+          python tools/od_benchmark.py quality --osm ${{ matrix.city }}.osm.pbf --name ${{ matrix.city }} \
+            --md "$GITHUB_STEP_SUMMARY" --csv quality-issues-${{ matrix.city }}.csv --json quality-${{ matrix.city }}.json
+      - name: OD benchmark
+        run: |
+          od=benchmarks/od/${{ matrix.city }}.csv
+          if [ -f "$od" ]; then
+            python tools/od_benchmark.py check --osm ${{ matrix.city }}.osm.pbf --od "$od" --profile "Saudi Arabia" \
+              --md "$GITHUB_STEP_SUMMARY" --json od-${{ matrix.city }}.json --gate
+          else
+            echo "No $od yet: generating one to review and commit."
+            python tools/od_benchmark.py generate --osm ${{ matrix.city }}.osm.pbf --od "$od" --profile "Saudi Arabia" --pairs 300 --seed 1
+            cat "$od"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.city }}
+          path: |
+            quality-*.csv
+            quality-*.json
+            od-*.json
+            benchmarks/od/${{ matrix.city }}.csv

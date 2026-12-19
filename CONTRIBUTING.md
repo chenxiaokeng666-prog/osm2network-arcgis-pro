@@ -57,8 +57,11 @@ Catalog pane and choose **Refresh** to load your changes; the toolbox reloads it
 2. Add or update tests. Pure-Python logic needs a unit test in `tests/`.
 3. Run `ruff check .` and `pytest`. If you changed the toolbox or `arcgis_ops.py`, also run the
    ArcGIS smoke test and say which Pro version you used.
-4. Update `CHANGELOG.md` and the docs.
-5. Fill in the pull request template.
+4. If you changed speeds, access or anything else that moves travel times, run
+   `python tools/od_benchmark.py rebaseline` for each CSV in `benchmarks/od/` and commit the
+   result (see [docs/quality-and-benchmark.md](docs/quality-and-benchmark.md)).
+5. Update `CHANGELOG.md` and the docs.
+6. Fill in the pull request template.
 
 ## Releases
 

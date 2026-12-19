@@ -67,16 +67,18 @@ def haversine(lon1, lat1, lon2, lat2):
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def read_osm(path, log=print):
+def read_osm(path, log=print, extra_tags=()):
     """Read routable ways and their node coordinates.
 
     Returns (ways, node_ids, lons, lats): ways is a list of (id, tags, refs);
-    node arrays are sorted by id.
+    node arrays are sorted by id. Only the keys in rules.TAGS are kept, plus
+    any extra_tags (the data-quality report uses name:ar, name:en and lanes).
     """
     rd = _reader(path)
+    keep = tuple(rules.TAGS) + tuple(k for k in extra_tags if k not in rules.TAGS)
     ways = []
     for wid, tags, refs in rd.read_ways(path, rules.is_routable):
-        ways.append((wid, {k: tags[k] for k in rules.TAGS if k in tags}, refs))
+        ways.append((wid, {k: tags[k] for k in keep if k in tags}, refs))
     log("routable ways: %d" % len(ways))
     if not ways:
         return ways, np.empty(0, np.int64), np.empty(0), np.empty(0)

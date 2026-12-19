@@ -15,10 +15,10 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import osm2network  # noqa: E402
-from osm2network import arcgis_ops, edges, routing_services, rules, template  # noqa: E402
+from osm2network import arcgis_ops, edges, quality, routing_services, rules, template  # noqa: E402
 
 # Pick up code edits without restarting Pro (Refresh the toolbox in Catalog).
-for _m in (rules, edges, template, routing_services, arcgis_ops):
+for _m in (rules, edges, quality, template, routing_services, arcgis_ops):
     importlib.reload(_m)
 
 
@@ -63,7 +63,7 @@ class Toolbox(object):
         self.description = ("Build ArcGIS Pro network datasets with Driving, Walking and "
                             "Cycling travel modes from OpenStreetMap data. Version %s."
                             % osm2network.__version__)
-        self.tools = [CreateOSMNetworkDataset, UpdateOSMNetworkDataset, CheckOSMNetwork,
+        self.tools = [CreateOSMNetworkDataset, UpdateOSMNetworkDataset, CheckOSMNetwork, CheckOSMDataQuality,
                       DownloadOSMExtract, ImportOSMRoads, AddOSMAttributeIndexes,
                       BuildOSMNetworkDataset, PublishOSMRoutingServices]
 
@@ -336,3 +336,25 @@ class PublishOSMRoutingServices(object):
             p[0].valueAsText, p[2].valueAsText, p[4].valueAsText, p[3].valueAsText, p[5].valueAsText,
             p[6].valueAsText, p[7].valueAsText, p[8].valueAsText, p[10].valueAsText,
             p[11].valueAsText or "Routing", solvers, bool(p[9].value))
+
+
+class CheckOSMDataQuality(object):
+    def __init__(self):
+        self.label = "Check OSM Data Quality"
+        self.description = ("Reports how complete the roads in an OSM file are before you build a network: "
+                            "names in Arabic and English, speed limits, lanes and one-way tags per road class, "
+                            "islands and one-way traps, dead ends and roads that stop just short of another road. "
+                            "Optionally writes each problem as a point so you can fix it in OpenStreetMap.")
+        self.canRunInBackground = True
+
+    def getParameterInfo(self):
+        osm = _osm_file_param()
+        out = _param("out_issues", "Output Issue Points (optional)", "DEFeatureClass",
+                     direction="Output", required=False)
+        rep = _param("out_report", "Output Report (optional)", "DEFile", direction="Output", required=False)
+        rep.filter.list = ["md", "txt"]
+        return [osm, out, rep]
+
+    def execute(self, parameters, messages):
+        p = parameters
+        arcgis_ops.quality_report(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText)

@@ -744,3 +744,50 @@ def routing_service_definition(nd, out_folder, service_name="OSM_Routing"):
         return sd
     finally:
         arcpy.CheckInExtension("Network")
+
+
+# ---------------------------------------------------------------------------
+# Data-quality report
+# ---------------------------------------------------------------------------
+
+def quality_report(osm_file, out_issues=None, out_report=None):
+    """Report name, speed-limit, lane and one-way coverage and connectivity problems.
+
+    Writes the issues as points (WGS 84) to out_issues and the report as
+    Markdown to out_report when given. Returns the summary dict.
+    """
+    from . import quality as Q
+    _progress("Reading OSM ways and nodes")
+    es, tags = Q.build(osm_file, log=_msg)
+    if not es:
+        raise arcpy.ExecuteError("No routable roads found in " + osm_file)
+    _progress("Checking the roads")
+    summary, issues = Q.analyze(es, tags)
+    c = summary["coverage_pct"]
+    _msg("Driving network: %.1f km. Named %.1f%%, Arabic name %.1f%%, English name %.1f%%, maxspeed %.1f%%, "
+         "lanes %.1f%%, explicit oneway on major roads %.1f%%."
+         % (summary["car_km"], c["named"], c["name_ar"], c["name_en"], c["maxspeed"], c["lanes"],
+            summary["major_oneway_tagged_pct"]))
+    for mode, r in summary["connectivity"].items():
+        _msg("%s: %.1f%% of edges in the main network, %d edges (%.1f km) outside it"
+             % (mode.capitalize(), r["main_pct"], r["outside_edges"], r["outside_km"]))
+    _msg("Driving dead ends: %d. Near misses: %d." % (summary["dead_ends"], summary["near_misses"]))
+    _msg("Issues: " + ", ".join("%s %d" % kv for kv in sorted(summary["issue_counts"].items())))
+    if out_report:
+        with open(out_report, "w", encoding="utf-8") as f:
+            f.write(Q.to_markdown(summary, "OSM data quality: " + os.path.basename(osm_file)))
+        _msg("Report written to " + out_report)
+    if out_issues:
+        folder, name = os.path.split(out_issues)
+        if arcpy.Exists(out_issues):
+            arcpy.management.Delete(out_issues)
+        arcpy.management.CreateFeatureclass(folder, name, "POINT", spatial_reference=arcpy.SpatialReference(4326))
+        arcpy.management.AddField(out_issues, "issue", "TEXT", field_length=32, field_alias="Issue")
+        arcpy.management.AddField(out_issues, "osm_id", "DOUBLE", field_alias="OSM way id")
+        arcpy.management.AddField(out_issues, "highway", "TEXT", field_length=32, field_alias="Highway class")
+        arcpy.management.AddField(out_issues, "detail", "TEXT", field_length=255, field_alias="Detail")
+        with arcpy.da.InsertCursor(out_issues, ["SHAPE@XY", "issue", "osm_id", "highway", "detail"]) as cur:
+            for i in issues:
+                cur.insertRow([(i["lon"], i["lat"]), i["issue"], float(i["osm_id"]), i["highway"], i["detail"][:255]])
+        _msg("%d issues written to %s" % (len(issues), out_issues))
+    return summary
