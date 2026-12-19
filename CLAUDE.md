@@ -5,7 +5,8 @@ pull request titles, bodies and comments) is visible to everyone.
 
 - Write in English only.
 - Do not add `Claude-Session:` trailers or any links to claude.ai sessions, projects or threads
-  to commit messages, pull requests or files. A `Co-Authored-By:` trailer is fine.
+  to commit messages or files. A `Co-Authored-By:` trailer is fine. In pull request bodies, the
+  owner's "Requested by" attribution line with its project link is allowed; add no other links.
 - Never write machine or host names, IP addresses, portal or organization URLs, account names,
   personal paths (home folders), licence details, secrets or internal project names. Use
   placeholders such as `https://gis.example.com/portal` and `C:\GIS\...`.
