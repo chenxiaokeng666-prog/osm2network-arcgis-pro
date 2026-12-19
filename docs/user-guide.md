@@ -84,6 +84,8 @@ or click the **(i)** icon next to the tool name or next to a parameter to read w
 default and how to use it. Keep the `OSM2Network*.pyt.xml` files next to `OSM2Network.pyt`: they
 hold that help.
 
+![The (i) help of the Input OSM File parameter in Create OSM Network Dataset](images/tool-help-parameter.png)
+
 To add the toolbox to every new project, right-click it in Catalog and choose
 **Add To All New Projects**.
 
