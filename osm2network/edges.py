@@ -67,6 +67,7 @@ def haversine(lon1, lat1, lon2, lat2):
     return 2 * r * math.asin(math.sqrt(a))
 
 
+
 def read_osm(path, log=print, extra_tags=()):
     """Read routable ways and their node coordinates.
 
@@ -86,7 +87,11 @@ def read_osm(path, log=print, extra_tags=()):
     ids_l, lon_l, lat_l = [], [], []
     for ids, lons, lats in rd.read_nodes(path):
         a = np.asarray(ids, dtype=np.int64)
-        m = np.isin(a, needed, assume_unique=False)
+        # membership by binary search in the sorted ids: np.isin rebuilds its
+        # lookup of `needed` on every block, which took most of the read time
+        pos = np.searchsorted(needed, a)
+        pos[pos >= len(needed)] = 0
+        m = needed[pos] == a
         if m.any():
             ids_l.append(a[m])
             lon_l.append(np.asarray(lons)[m])
@@ -225,6 +230,25 @@ def _strong_components(adj, nodes):
     return comp
 
 
+def _scc_labels(n, src, dst):
+    """Strong component label of each of n graph nodes, for arcs src[i] -> dst[i].
+
+    Uses scipy when it is installed (ArcGIS Pro ships it), else the pure-Python
+    Tarjan above. Labels are numbers; only equality between them matters.
+    """
+    try:
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import connected_components
+    except ImportError:
+        adj = {k: [] for k in range(n)}
+        for a, b in zip(src.tolist(), dst.tolist()):
+            adj[a].append(b)
+        comp = _strong_components(adj, range(n))
+        return np.fromiter((comp[k] for k in range(n)), dtype=np.int64, count=n)
+    graph = csr_matrix((np.ones(len(src), dtype=np.int8), (src, dst)), shape=(n, n))
+    return connected_components(graph, directed=True, connection="strong")[1]
+
+
 def keep_largest_components(edges, log=print, barriers=()):
     """Close each mode on every edge outside that mode's largest component.
 
@@ -245,44 +269,43 @@ def keep_largest_components(edges, log=print, barriers=()):
         ok_i, time_i = idx[ok_f], idx[time_f]
         dir_i = idx[dir_f] if dir_f else None
         closed_nodes = {b.node for b in barriers if not b.values[bidx[ok_f]]}
-        ends = {}  # edge -> graph nodes for this mode
-        adj = {}
-        used = []
-        for e in edges:
-            if not e.values[ok_i] or e.ends is None:
-                continue
-            a, b = ((n, id(e)) if n in closed_nodes else n for n in e.ends)
-            ends[id(e)] = (a, b)
-            d = e.values[dir_i] if dir_i is not None else "B"
-            if d in ("FT", "B"):
-                adj.setdefault(a, []).append(b)
-            if d in ("TF", "B"):
-                adj.setdefault(b, []).append(a)
-            adj.setdefault(a, [])
-            adj.setdefault(b, [])
-            used.append(e)
+        used = [e for e in edges if e.values[ok_i] and e.ends is not None]
         if not used:
             continue
-        comp = _strong_components(adj, list(adj))
-        sizes = {}
-        for e in used:
-            a, b = ends[id(e)]
-            if comp[a] == comp[b]:
-                sizes[comp[a]] = sizes.get(comp[a], 0) + 1
-        if not sizes:
+        # graph node keys: the OSM node id, or a key of its own per edge end at
+        # a closed barrier node (the barrier cuts the graph there)
+        keys = {}
+        ea = np.empty(len(used), dtype=np.int64)
+        eb = np.empty(len(used), dtype=np.int64)
+        fwd = np.empty(len(used), dtype=bool)
+        bwd = np.empty(len(used), dtype=bool)
+        for k, e in enumerate(used):
+            a, b = ((n, k) if n in closed_nodes else n for n in e.ends)
+            ea[k] = keys.setdefault(a, len(keys))
+            eb[k] = keys.setdefault(b, len(keys))
+            d = e.values[dir_i] if dir_i is not None else "B"
+            fwd[k] = d in ("FT", "B")
+            bwd[k] = d in ("TF", "B")
+        src = np.concatenate([ea[fwd], eb[bwd]])
+        dst = np.concatenate([eb[fwd], ea[bwd]])
+        label = _scc_labels(len(keys), src, dst)
+        la, lb = label[ea], label[eb]
+        inside = la == lb
+        if not inside.any():
             continue
-        main = max(sizes, key=sizes.get)
-        closed = 0
-        for e in used:
-            a, b = ends[id(e)]
-            if comp[a] != main or comp[b] != main:
-                v = list(e.values)
-                v[ok_i] = 0
-                v[time_i] = None
-                e.values = tuple(v)
-                closed += 1
+        sizes = np.bincount(la[inside])
+        best = np.flatnonzero(sizes == sizes.max())
+        # on a tie, the component met first in edge order wins
+        main = la[inside][np.isin(la[inside], best)][0]
+        out = np.flatnonzero((la != main) | (lb != main))
+        for k in out.tolist():
+            e = used[k]
+            v = list(e.values)
+            v[ok_i] = 0
+            v[time_i] = None
+            e.values = tuple(v)
         log("%s: kept %d edges in the largest connected network, closed %d outside it"
-            % (mode, len(used) - closed, closed))
+            % (mode, len(used) - len(out), len(out)))
     return edges
 
 

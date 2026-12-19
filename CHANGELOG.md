@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Create and Update read OSM files and prune islands faster, with identical output: node lookup
+  by binary search instead of `np.isin`, and strongly connected components with
+  `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
+  Python stages for the Riyadh benchmark extract: 24.7 s -> 13.4 s.
+
+### Added
+- Speed benchmark scripts for ArcGIS Pro in `tests/arcgis/`: `perf_build.py` (wall time of each
+  Create and Update stage), `perf_solve.py` (Route, Closest Facility, Service Area and OD Cost
+  Matrix with documented `arcpy.nax` settings, percentiles over interleaved rounds, hierarchy
+  cost vs the exact solution), `perf_variants.py` (Dissolve Network, Compact) and
+  `perf_write.py` (feature write and delete methods).
+
 ### Removed
 - Spec Kit scaffolding (`.specify/`, `.claude/`): local tooling, not part of the project.
 
