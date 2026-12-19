@@ -31,7 +31,8 @@ The toolbox needs no extra Python packages and no other software. Apart from the
 
 ## Step 1. Download the toolbox
 
-1. Open the repository's **Releases** page and download the latest
+1. Click the green **Download** button at the top of the
+   [README](../README.md), or open the repository's **Releases** page and download the latest
    `osm2network-arcgis-pro-<version>.zip` from **Assets**.
    You can also use **Code** > **Download ZIP** on the repository page to get the current
    development version.

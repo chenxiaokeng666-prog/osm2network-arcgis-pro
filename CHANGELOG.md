@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Download button at the top of the README. Each release also carries the ZIP under a fixed
+  name, `osm2network-arcgis-pro.zip`, so the button always gets the latest version.
+
 ### Changed
 - Tests and CI use the roads of central Amsterdam (`tests/data/amsterdam-centre-roads.osm.pbf`,
   1 MB, committed) instead of downloading the Monaco extract. Amsterdam had the most complete road

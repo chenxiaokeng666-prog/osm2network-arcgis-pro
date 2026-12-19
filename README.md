@@ -1,5 +1,11 @@
 # OSM2Network: OpenStreetMap to Network Dataset for ArcGIS Pro
 
+<p align="center">
+  <a href="https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/latest/download/osm2network-arcgis-pro.zip"><img alt="Download the toolbox (ZIP)" src="https://img.shields.io/badge/Download-Toolbox%20ZIP-2ea44f?style=for-the-badge"></a>
+  &nbsp;
+  <a href="docs/user-guide.md"><img alt="User guide" src="https://img.shields.io/badge/Read-User%20guide-0969da?style=for-the-badge"></a>
+</p>
+
 [![CI](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml)
 
 A Python toolbox for ArcGIS Pro that turns an OpenStreetMap extract (`.osm.pbf` or `.osm`) into a
@@ -22,9 +28,9 @@ routing service.
 
 ## Download and install
 
-1. Download `osm2network-arcgis-pro-<version>.zip` from the latest
+1. Click **Download** at the top of this page, or download the ZIP from the latest
    [release](https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/latest)
-   (under **Assets**), or use **Code** > **Download ZIP** for the development version.
+   (under **Assets**). Use **Code** > **Download ZIP** only for the development version.
 2. Extract it to a local folder, for example `C:\GIS`. Keep `OSM2Network.pyt` next to the
    `osm2network` folder.
 3. In ArcGIS Pro, open the **Catalog** pane, right-click **Toolboxes**, choose **Add Toolbox** and
