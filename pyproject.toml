@@ -4,6 +4,8 @@ dynamic = ["version"]
 description = "OpenStreetMap to Network Dataset for ArcGIS Pro"
 readme = "README.md"
 requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["numpy"]
 
 [project.optional-dependencies]

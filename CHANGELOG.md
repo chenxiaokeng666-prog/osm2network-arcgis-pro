@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Apache License 2.0 (`LICENSE`), included in the release ZIP, with a licence badge in the README.
 - Badges at the top of the README: release, ArcGIS Pro versions, Network Analyst, Python,
   platform and data licence.
 - Download button at the top of the README. Each release also carries the ZIP under a fixed

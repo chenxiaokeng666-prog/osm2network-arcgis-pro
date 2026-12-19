@@ -15,7 +15,7 @@ def test_zip_has_toolbox_and_package(tmp_path):
     assert all(n.startswith(top) for n in names)
     rel = {n[len(top):] for n in names}
     for need in ("OSM2Network.pyt", "osm2network/__init__.py", "osm2network/arcgis_ops.py",
-                 "osm2network/pbf.py", "README.md", "docs/user-guide.md"):
+                 "osm2network/pbf.py", "README.md", "LICENSE", "docs/user-guide.md"):
         assert need in rel, need
     assert not [n for n in rel if n.startswith("tests/") or n.endswith((".pyc", ".pyt.xml"))]
 

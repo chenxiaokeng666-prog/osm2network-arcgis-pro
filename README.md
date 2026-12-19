@@ -12,6 +12,7 @@
 [![Network Analyst](https://img.shields.io/badge/Extension-Network%20Analyst-2c7ac9)](#requirements)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776ab?logo=python&logoColor=white)](#requirements)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078d4)](#requirements)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
 [![Data](https://img.shields.io/badge/Data-OpenStreetMap%20%28ODbL%29-7ebc6f?logo=openstreetmap&logoColor=white)](https://www.openstreetmap.org/copyright)
 
 A Python toolbox for ArcGIS Pro that turns an OpenStreetMap extract (`.osm.pbf` or `.osm`) into a
@@ -230,4 +231,4 @@ from OpenStreetMap are derived databases: keep the attribution when you share or
 ArcGIS and ArcGIS Pro are trademarks of Esri. This project is not affiliated with or endorsed by
 Esri.
 
-The licence of this project has not been chosen yet.
+OSM2Network is licensed under the [Apache License 2.0](LICENSE).
