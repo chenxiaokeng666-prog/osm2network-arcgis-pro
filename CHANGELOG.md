@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The Release badge in the README is static again (v0.1.1): the automatic badge showed
+  "no releases or repo not found" while the repository is private.
+
 ### Added
 - **Check OSM Data Quality** tool and `osm2network/quality.py`: coverage of names (Arabic and
   English), maxspeed, lanes and one-way tags per road class, islands and one-way traps per travel
