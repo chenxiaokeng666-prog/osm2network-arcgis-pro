@@ -20,8 +20,29 @@ All notable changes are listed here. The format follows
   junction source closed per mode (a bollard stops cars, a private gate stops everyone), and
   `type=restriction` relations with a via node become `Roads_Turns`, restricted turns for
   driving and cycling. Update OSM Network Dataset refills both.
+- **Car Speed Profile** parameter (Generic, Saudi Arabia) on Create OSM Network Dataset, Update
+  OSM Network Dataset and 1. Import OSM Roads.
+- Private roads (`access=private|destination|delivery|customers|permit|residents`) are now open
+  but avoided (`Avoid Private Roads` restrictions, usage avoid high), so addresses inside gated
+  compounds can be reached while routes do not cut through them. New fields `car_prv`,
+  `foot_prv`, `bike_prv`.
+- **Driving Distance** travel mode (shortest path by car).
+- **Turn delays** on `DriveTime` with ArcGIS Pro's Turn Category evaluator: right 2 s, left 7 s
+  (12 s onto a major road), U-turn 20 s, by road category from the hierarchy.
+- Pedestrian squares (`highway=pedestrian` + `area=yes`) are walked along their outline.
 - Barriers closed to a mode cut that mode's network in **Keep Only the Largest Connected
   Network**, so the roads behind a locked gate are closed instead of left unreachable.
+
+### Changed
+- A tagged `maxspeed` now gives 0.8 × maxspeed (0.92 from 100 km/h) up to a ceiling per road class. Before, it could
+  only lower the class default, so a motorway signed 120 km/h was routed at 90.
+- `maxspeed` parsing reads `50km/h`, `knots`, `60;80`, zone codes such as `SA:urban`, `walk`,
+  `none` and `maxspeed:forward/backward`. Parking aisles and driveways are driven at half speed,
+  roundabouts at most 25 km/h.
+- Access follows the most specific tag (`motorcar` > `motor_vehicle` > `vehicle` > `access`;
+  `bicycle` > `vehicle` > `access`). `psv`, `bus`, `taxi`, `emergency`, `military` close a road to
+  cars (bus and taxi only for vehicles); `vehicle=no` now closes it to bicycles; `motorroad=yes`
+  closes it to walking and cycling; `oneway=reversible` closes it to cars.
 
 ## [0.1.1] - 2026-12-19
 

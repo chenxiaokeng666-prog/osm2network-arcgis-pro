@@ -24,9 +24,10 @@ Names in *italics* below are tool defaults; you can change the feature dataset a
 | `ref` | Text | OSM `ref` (road number) |
 | `oneway` | Text | Allowed car direction relative to the line: `FT` (with the line), `TF` (against), `B` (both) |
 | `bike_oneway` | Text | Same for bicycles; honours `oneway:bicycle=no` and contra-flow `cycleway=opposite*` |
-| `maxspeed_kph` | Double | Parsed OSM `maxspeed` in km/h (`mph` converted), empty if not tagged |
-| `car_kph` | Double | Car speed used: class default, capped by `maxspeed` |
+| `maxspeed_kph` | Double | Parsed OSM `maxspeed` in km/h (`mph`/`knots` converted, lowest of a `;` list, zone codes such as `SA:urban`, else lower of `maxspeed:forward/backward`), empty if not tagged |
+| `car_kph` | Double | Car speed used (see [Speeds](#speeds)) |
 | `car_ok`, `foot_ok`, `bike_ok` | Short | 1 if the mode may use the edge. With **Keep Only the Largest Connected Network**, 0 also for edges outside that mode's largest connected network |
+| `car_prv`, `foot_prv`, `bike_prv` | Short | 1 if the edge is private for that mode (`private`, `destination`, `delivery`, `customers`, `permit`, `residents`): usable, but avoided |
 | `length_m` | Double | Geodesic length in metres |
 | `car_min`, `walk_min`, `bike_min` | Double | Travel time in minutes; empty when the mode is not allowed |
 
@@ -36,35 +37,59 @@ connect to roads they cross, because they share no node with them in OSM.
 
 ## Which ways are kept
 
-A way is kept when it has a `highway` tag, is not an area (`area=yes`), and at least one mode may
-use it.
+A way is kept when it has a `highway` tag and at least one mode may use it. Areas (`area=yes`) are
+left out, except pedestrian squares (`highway=pedestrian|footway|platform` + `area=yes`), which are
+walked (and cycled, pushing) along their outline.
 
-| Mode | Allowed on | Blocked by |
+The most specific access tag wins: for cars `motorcar`, then `motor_vehicle`, `vehicle`,
+`access`; for bicycles `bicycle`, then `vehicle`, `access`; for walking `foot`, then `access`.
+
+| Value of that tag | Effect |
+|---|---|
+| `no`, `agricultural`, `forestry`, `emergency`, `military`, `use_sidepath` | closed to the mode |
+| `psv`, `bus`, `taxi` | closed to cars and bicycles (bus and taxi roads); walking is not affected |
+| `private`, `destination`, `delivery`, `customers`, `permit`, `residents` | open but **avoided**: routes can start or end there (addresses in gated compounds), but do not cut through (`*_prv` fields, `Avoid Private Roads` restrictions) |
+| `yes`, `designated`, `permissive`, `official` | open, even on a class the mode does not use by default |
+
+| Mode | Allowed on | Also closed by |
 |---|---|---|
-| Driving | `motorway` to `service` classes, incl. `_link` roads and `living_street` | `access=no/private/...` unless `motor_vehicle`/`motorcar`/`vehicle=yes`; `service=emergency_access` |
-| Walking | all car classes except motorways, plus `footway`, `pedestrian`, `path`, `steps`, `track`, `cycleway`, `bridleway`, `corridor`, `platform`; any way with `foot=yes` | `foot=no`, or `access=no/private/...` without `foot=yes` |
-| Cycling | all car classes except motorways, plus `cycleway`, `path`, `track`; any way with `bicycle=yes`. Pushing (6 km/h) on `footway`, `pedestrian`, `platform`, `corridor` | `bicycle=no`, or `access=no/private/...` without `bicycle=yes` |
+| Driving | `motorway` to `service` classes, incl. `_link` roads and `living_street` | `service=emergency_access`, `oneway=reversible` |
+| Walking | all car classes except motorways, plus `footway`, `pedestrian`, `path`, `steps`, `track`, `cycleway`, `bridleway`, `corridor`, `platform`; any way with `foot=yes` | `motorroad=yes` (expressways) unless `foot=yes` |
+| Cycling | all car classes except motorways, plus `cycleway`, `path`, `track`; any way with `bicycle=yes`. Pushing (6 km/h) on `footway`, `pedestrian`, `platform`, `corridor`, pedestrian squares and `bicycle=dismount` | `motorroad=yes` unless `bicycle=yes` |
 
 ## Speeds
 
-Default speeds follow the default OSRM car, foot and bicycle profiles in a simplified form. They are
-plain Python tables in [`osm2network/rules.py`](../osm2network/rules.py).
+Car speeds come from a **Car Speed Profile** (a parameter of Create OSM Network Dataset, Update
+OSM Network Dataset and 1. Import OSM Roads). Each profile has, per road class, a **default**
+used when the way has no `maxspeed`, and a **ceiling**. A tagged `maxspeed` gives
+**0.8 × maxspeed**, or **0.92 × maxspeed** from 100 km/h (traffic keeps close to the limit on
+fast roads, while urban roads also lose time at junctions; OSRM uses 0.8), never above
+the ceiling, which also guards against mistags such as `maxspeed=90` on a residential street.
+`maxspeed=none` gives the ceiling. Then `service=parking_aisle|driveway|alley|drive-through` is
+halved and roundabouts are limited to 25 km/h; the minimum is 5 km/h. The tables are in
+[`osm2network/rules.py`](../osm2network/rules.py) (`SPEED_PROFILES`).
 
-| `highway` | Car km/h |
-|---|---|
-| motorway | 90 |
-| motorway_link | 45 |
-| trunk | 85 |
-| trunk_link | 40 |
-| primary | 65 |
-| primary_link | 30 |
-| secondary | 55 |
-| secondary_link | 25 |
-| tertiary | 40 |
-| tertiary_link | 20 |
-| unclassified, residential | 25 |
-| service | 15 |
-| living_street | 10 |
+| `highway` | Generic default | Generic ceiling | Saudi Arabia default | Saudi Arabia ceiling |
+|---|---|---|---|---|
+| motorway | 90 | 120 | 90 | 120 |
+| motorway_link | 45 | 70 | 50 | 60 |
+| trunk | 85 | 110 | 70 | 100 |
+| trunk_link | 40 | 60 | 40 | 50 |
+| primary | 65 | 90 | 55 | 80 |
+| primary_link | 30 | 50 | 30 | 40 |
+| secondary | 55 | 80 | 45 | 65 |
+| secondary_link | 25 | 45 | 30 | 40 |
+| tertiary | 40 | 65 | 35 | 55 |
+| tertiary_link | 20 | 40 | 30 | 40 |
+| unclassified | 25 | 55 | 30 | 50 |
+| residential | 25 | 45 | 25 | 40 |
+| living_street | 10 | 15 | 10 | 10 |
+| service | 15 | 25 | 15 | 15 |
+
+*Generic* defaults are those of the OSRM car profile. *Saudi Arabia* follows the legal limits
+(urban 50, rural 120, some highways 140 km/h) and observed city speeds (OpenStreetMapSpeeds,
+SA and Eastern Province), which are well below the limits. Add a profile for your country by
+adding a table to `SPEED_PROFILES`.
 
 Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 
@@ -73,7 +98,7 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | Attribute | Kind | Units | Source |
 |---|---|---|---|
 | `Length` | Cost | Meters | shape length (from Pro's default template) |
-| `DriveTime` | Cost | Minutes | `car_min` |
+| `DriveTime` | Cost | Minutes | `car_min`; turns: Turn Category evaluator (see below) |
 | `WalkTime` | Cost | Minutes | `walk_min` |
 | `BikeTime` | Cost | Minutes | `bike_min` |
 | `Driving: Oneway` | Restriction | | `oneway` |
@@ -81,9 +106,21 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | `Walking: Not Allowed` | Restriction | | `foot_ok` |
 | `Cycling: Oneway` | Restriction | | `bike_oneway` |
 | `Cycling: Not Allowed` | Restriction | | `bike_ok` |
+| `Driving: Avoid Private Roads` | Restriction (avoid high, ×5) | | `car_prv` |
+| `Walking: Avoid Private Roads` | Restriction (avoid high, ×5) | | `foot_prv` |
+| `Cycling: Avoid Private Roads` | Restriction (avoid high, ×5) | | `bike_prv` |
 | `RoadClass` | Descriptor | | `highway`: 2 motorway/trunk, 3 links, 6 primary/secondary, 1 other (used by directions) |
 | `Hierarchy` | Hierarchy | | `highway`: 1 motorway/trunk, 2 primary/secondary, 3 other (links take their road's level) |
 | `TimeZoneID` | Descriptor | | constant 1, the row of the `TimeZones` table (only when a time zone is set) |
+
+**Turn delays.** `DriveTime` adds turn delays (ArcGIS Pro's Turn Category evaluator) at every
+turn between two roads, by turn angle and by road category from the `Hierarchy` attribute,
+asymmetric for right-hand traffic like OSRM's turn model: right 2 s (3 s onto a major road),
+left 7 s (12 s from a local street onto a major road), straight across a major road 5-6 s, and
+U-turns 20 s. U-turns are not made prohibitive because a median U-turn is often the only legal
+way to turn left on Saudi divided roads.
+This keeps driving routes off zig-zag paths through residential grids and makes times more
+realistic. Walking, cycling and Driving Distance have no turn delays.
 
 Directions read street names from `name`, then `ref`. The **Time Zone** parameter writes a
 one-row `TimeZones` table (field `MSTIMEZONE`, a Windows time zone name such as
@@ -93,9 +130,10 @@ services that ask for it.
 
 | Travel mode | Type | Impedance | Restrictions | U-turns |
 |---|---|---|---|---|
-| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed | at dead ends and intersections |
-| Walking | Walk | WalkTime | Walking: Not Allowed | allowed |
-| Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed | at dead ends and intersections |
+| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed, Driving: Avoid Private Roads | at dead ends and intersections |
+| Driving Distance | Automobile | Length (time: DriveTime) | as Driving | at dead ends and intersections |
+| Walking | Walk | WalkTime | Walking: Not Allowed, Walking: Avoid Private Roads | allowed |
+| Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed, Cycling: Avoid Private Roads | at dead ends and intersections |
 
 ## Barriers
 
@@ -143,9 +181,11 @@ Left out, and counted in the tool messages: restrictions with a via way, restric
 
 ## Not included (yet)
 
-- Turn restrictions with a via way, conditional restrictions, turn penalties and traffic signal delays.
+- Turn restrictions with a via way, conditional restrictions and traffic signal delays.
 - Historical or live traffic.
 - Elevation (z-levels) and `layer` handling; connectivity comes only from shared OSM nodes.
 - Vehicle dimension or weight limits (`maxheight`, `maxweight`, ...).
+- `access:conditional`, `opening_hours` and other time-dependent access: ArcGIS Pro has no
+  time-dependent restriction evaluator.
 
 Ideas and pull requests for these are welcome; see [CONTRIBUTING.md](../CONTRIBUTING.md).

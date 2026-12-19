@@ -21,8 +21,15 @@ def v(edge, name):
 
 def test_reads_only_routable_ways(tiny):
     ways, _ = tiny
-    # 105 is a building, 104 is private but still walkable? no: access=private blocks all modes
-    assert sorted(w[0] for w in ways) == [100, 101, 102, 103, 106]
+    # 105 is a building; 104 is private: kept, and avoided by every mode
+    assert sorted(w[0] for w in ways) == [100, 101, 102, 103, 104, 106]
+
+
+def test_private_is_avoided_not_closed(tiny):
+    _, es = tiny
+    prv = [e for e in es if v(e, "osm_id") == 104]
+    assert prv and all(v(e, "car_ok") == 1 and v(e, "car_prv") == 1 for e in prv)
+    assert all(v(e, "car_prv") == 0 for e in es if v(e, "osm_id") != 104)
 
 
 def test_split_at_shared_nodes(tiny):
@@ -42,7 +49,7 @@ def test_fields(tiny):
     _, es = tiny
     one = [e for e in es if v(e, "osm_id") == 101][0]
     assert v(one, "oneway") == "FT"
-    assert v(one, "car_kph") == 30
+    assert v(one, "car_kph") == 24  # maxspeed=30 x 0.8
     assert v(one, "car_ok") == 1
     foot = [e for e in es if v(e, "osm_id") == 102][0]
     assert (v(foot, "car_ok"), v(foot, "foot_ok"), v(foot, "bike_ok")) == (0, 1, 1)

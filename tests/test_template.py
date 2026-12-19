@@ -59,14 +59,28 @@ def test_travel_modes(built):
     props = {}
     for p in built.find("Properties").iter("PropertySetProperty"):
         props[p.findtext("Key")] = p.find("Value")
-    assert props["TravelModeCount"].text == "3"
+    assert props["TravelModeCount"].text == "4"
     assert props["DefaultTravelModeName"].text == "Driving"
-    modes = [json.loads(props["TravelMode%d" % k].text) for k in range(3)]
-    assert [m["name"] for m in modes] == ["Driving", "Walking", "Cycling"]
+    modes = [json.loads(props["TravelMode%d" % k].text) for k in range(4)]
+    assert [m["name"] for m in modes] == ["Driving", "Walking", "Cycling", "Driving Distance"]
     attrs = set(names(built, "EvaluatedNetworkAttribute"))
     for m in modes:
         assert m["impedanceAttributeName"] in attrs
+        assert m["timeAttributeName"] in attrs
         assert set(m["restrictionAttributeNames"]) <= attrs
+        usage = {p["attributeName"]: p["value"] for p in m["attributeParameterValues"]}
+        for r in m["restrictionAttributeNames"]:
+            assert usage[r] == (5 if "Avoid" in r else -1), r
+    assert modes[3]["impedanceAttributeName"] == "Length"
+    assert modes[3]["timeAttributeName"] == "DriveTime"
+
+
+def test_private_roads_are_avoided(built):
+    attrs = {a.findtext("Name"): a for a in built.iter("EvaluatedNetworkAttribute")}
+    for mode in ("Driving", "Walking", "Cycling"):
+        a = attrs[mode + ": Avoid Private Roads"]
+        assert a.findtext("UsageType") == "esriNAUTRestriction"
+        assert a.find(".//NetworkAttributeParameter/DefaultValue").text == "5"
 
 
 def test_unexpected_layout_is_reported():
@@ -145,3 +159,32 @@ def test_barrier_and_turn_sources_get_restrictions():
         ("Roads_Turns", "Driving: Not Allowed"): "!car_r! == 1",
         ("Roads_Turns", "Cycling: Not Allowed"): "!bike_r! == 1",
     }
+
+
+def test_turn_delays_on_drive_time(built):
+    turns = [a for a in built.iter("NetworkAssignment")
+             if a.findtext("NetworkElementType") == "esriNETTurn" and a.findtext("IsDefault") == "true"]
+    by_attr = {a.findtext("NetworkAttributeName"): a for a in turns}
+    tc = by_attr["DriveTime"]
+    assert tc.findtext("NetworkEvaluatorCLSID") == T.TURN_CATEGORY
+    cats = list(tc.iter("NetworkGlobalTurnDelayCategory"))
+    assert len(cats) == 20
+    left = [c for c in cats if c.findtext("AngleCategory") == "esriNTACLeft"
+            and c.findtext("FromRoadCategory") == "esriNRCLocal" and c.findtext("ToRoadCategory") == "esriNRCSecondary"]
+    assert left[0].findtext("Seconds") == "12"
+    seconds = {(c.findtext("AngleCategory"), c.findtext("FromRoadCategory"), c.findtext("ToRoadCategory")):
+               float(c.findtext("Seconds")) for c in cats}
+    for (angle, frm, to), sec in seconds.items():
+        if angle == "esriNTACLeft":
+            assert sec > seconds[("esriNTACRight", frm, to)]
+        if angle == "esriNTACReverse":
+            assert sec == 20
+    # walking, cycling and distance keep free turns
+    for name in ("WalkTime", "BikeTime"):
+        assert by_attr[name].findtext("NetworkEvaluatorCLSID") == T.CONST
+
+
+def test_turn_delays_can_be_turned_off():
+    with open(BASE, encoding="utf-8-sig") as f:
+        xml = T.build(f.read(), "Roads", turn_delays=False)
+    assert T.TURN_CATEGORY not in xml

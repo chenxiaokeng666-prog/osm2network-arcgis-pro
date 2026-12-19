@@ -22,14 +22,27 @@ CONST = "{318C4B91-F5D2-467A-996C-0AB51B0D8FF2}"  # Constant evaluator
 PRELOGIC = "def v(x):\n    return x if x is not None else 0.0"
 
 COSTS = [("DriveTime", "!car_min!"), ("WalkTime", "!walk_min!"), ("BikeTime", "!bike_min!")]
-# name -> (expression along digitized, expression against digitized)
+# name -> (expression along digitized, expression against digitized[, restriction usage])
+# Usage -1 prohibits; a positive value avoids, multiplying the cost (Esri scale:
+# 5 avoid high, 2 avoid medium, 1.3 avoid low).
+PROHIBITED = -1
+AVOID_HIGH = 5
 RESTR = [
     ("Driving: Oneway", "!oneway! == 'TF'", "!oneway! == 'FT'"),
     ("Driving: Not Allowed", "!car_ok! != 1", "!car_ok! != 1"),
     ("Walking: Not Allowed", "!foot_ok! != 1", "!foot_ok! != 1"),
     ("Cycling: Not Allowed", "!bike_ok! != 1", "!bike_ok! != 1"),
     ("Cycling: Oneway", "!bike_oneway! == 'TF'", "!bike_oneway! == 'FT'"),
+    # private roads, gated compounds, destination-only streets: usable at the
+    # start or end of a route, avoided for through traffic
+    ("Driving: Avoid Private Roads", "!car_prv! == 1", "!car_prv! == 1", AVOID_HIGH),
+    ("Walking: Avoid Private Roads", "!foot_prv! == 1", "!foot_prv! == 1", AVOID_HIGH),
+    ("Cycling: Avoid Private Roads", "!bike_prv! == 1", "!bike_prv! == 1", AVOID_HIGH),
 ]
+
+
+def restriction_usage(r):
+    return r[3] if len(r) > 3 else PROHIBITED
 
 
 def prop(key, vtype, value):
@@ -42,10 +55,11 @@ def pset(*props):
             "xsi:type='typens:ArrayOfPropertySetProperty'>%s</PropertyArray></NetworkEvaluatorData>" % "".join(props))
 
 
-def attr(i, name, units, dtype, usage, restriction):
+def attr(i, name, units, dtype, usage, restriction, restriction_usage=PROHIBITED):
     params = ("<NetworkAttributeParameter xsi:type='typens:NetworkAttributeParameter'><Name>Restriction Usage</Name>"
-              "<VarType>5</VarType><Value xsi:type='xs:double'>-1</Value><DefaultValue xsi:type='xs:double'>-1</DefaultValue>"
-              "<ParameterUsageType>esriNAPUTRestriction</ParameterUsageType></NetworkAttributeParameter>") if restriction else ""
+              "<VarType>5</VarType><Value xsi:type='xs:double'>%s</Value><DefaultValue xsi:type='xs:double'>%s</DefaultValue>"
+              "<ParameterUsageType>esriNAPUTRestriction</ParameterUsageType></NetworkAttributeParameter>"
+              % (restriction_usage, restriction_usage)) if restriction else ""
     return ("<EvaluatedNetworkAttribute xsi:type='typens:EvaluatedNetworkAttribute'><ID>%d</ID><Name>%s</Name>"
             "<Units>%s</Units><DataType>%s</DataType><UsageType>%s</UsageType><UserData xsi:nil='true'/>"
             "<UseByDefault>false</UseByDefault><AttributeParameters xsi:type='typens:ArrayOfNetworkAttributeParameter'>%s"
@@ -98,6 +112,56 @@ DIRECTIONS_LENGTH = "Length"
 DIRECTIONS_TIME = "DriveTime"
 
 
+# Turn delays on DriveTime: ArcGIS Pro's Turn Category evaluator (the XML is what
+# Pro 3.8 writes). Road categories come from the Hierarchy attribute ("Secondary"
+# = levels 1-2, "Major" cross road = a more important road than the from road).
+# Applies to every turn between two edges ("global turns"). Values are seconds for
+# right-hand traffic, asymmetric like OSRM's turn model: right 2, left 7, more
+# onto or across a major road, and U-turns 20 s (in Saudi Arabia a median U-turn
+# is often the only legal way to turn left, so it must not be prohibitive).
+TURN_CATEGORY = "{CE072DE5-8C43-4D4F-945B-5FCEB34A7281}"
+TURN_DELAY_ATTRIBUTE = "DriveTime"
+# (angle, from road, to road, cross road, seconds)
+TURN_DELAYS = [
+    ("Straight", "Local", "Local", "None", 0), ("Straight", "Local", "Local", "Local", 2),
+    ("Straight", "Local", "Local", "Major", 6), ("Straight", "Local", "Secondary", "Any", 3),
+    ("Straight", "Secondary", "Local", "Any", 3), ("Straight", "Secondary", "Secondary", "None", 0),
+    ("Straight", "Secondary", "Secondary", "Local", 0.5), ("Straight", "Secondary", "Secondary", "Major", 5),
+    ("Reverse", "Local", "Local", "Any", 20), ("Reverse", "Local", "Secondary", "Any", 20),
+    ("Reverse", "Secondary", "Local", "Any", 20), ("Reverse", "Secondary", "Secondary", "Any", 20),
+    ("Right", "Local", "Local", "Any", 2), ("Right", "Local", "Secondary", "Any", 3),
+    ("Right", "Secondary", "Local", "Any", 2), ("Right", "Secondary", "Secondary", "Any", 2),
+    ("Left", "Local", "Local", "Any", 7), ("Left", "Local", "Secondary", "Any", 12),
+    ("Left", "Secondary", "Local", "Any", 7), ("Left", "Secondary", "Secondary", "Any", 7),
+]
+
+
+def _turn_delay_category(angle, frm, to, cross, seconds):
+    return ("<NetworkGlobalTurnDelayCategory xsi:type='typens:NetworkGlobalTurnDelayCategory'>"
+            "<AngleCategory>esriNTAC%s</AngleCategory><FromRoadCategory>esriNRC%s</FromRoadCategory>"
+            "<ToRoadCategory>esriNRC%s</ToRoadCategory><CrossRoadCategory>esriNRC%s</CrossRoadCategory>"
+            "<Seconds>%s</Seconds></NetworkGlobalTurnDelayCategory>" % (angle, frm, to, cross, seconds))
+
+
+def turn_delay_assign(name=TURN_DELAY_ATTRIBUTE, delays=TURN_DELAYS):
+    """Default turn assignment for a cost in minutes: the Turn Category evaluator."""
+    cats = "".join(_turn_delay_category(*d) for d in delays)
+    data = pset(prop("Version", "xs:short", 1), prop("MaxStraightTurnDeflectionAngle", "xs:int", 30),
+                prop("MaxReverseTurnDeflectionAngle", "xs:int", 30),
+                prop("UseCustomRoadCategoryRanges", "xs:boolean", "false"),
+                prop("CustomPrimaryRoadCategoryMaxValue", "xs:int", 1),
+                prop("CustomSecondaryRoadCategoryMaxValue", "xs:int", 2),
+                prop("DefaultSeconds", "xs:double", 0))
+    data = data.replace("</PropertyArray>",
+                        "<PropertySetProperty xsi:type='typens:PropertySetProperty'><Key>NetworkGlobalTurnDelayCategories"
+                        "</Key><Value xsi:type='typens:ArrayOfNetworkGlobalTurnDelayCategory'>%s</Value>"
+                        "</PropertySetProperty></PropertyArray>" % cats)
+    return ("<NetworkAssignment xsi:type='typens:NetworkAssignment'><IsDefault>true</IsDefault><ID>-1</ID>"
+            "<NetworkAttributeName>%s</NetworkAttributeName><NetworkElementType>esriNETTurn</NetworkElementType>"
+            "<NetworkEvaluatorCLSID>%s</NetworkEvaluatorCLSID><NetworkEdgeDirection>esriNEDNone</NetworkEdgeDirection>%s"
+            "</NetworkAssignment>" % (escape(name), TURN_CATEGORY, data))
+
+
 def descriptor(i, name, usage="esriNAUTDescriptor", use_by_default=False):
     return ("<EvaluatedNetworkAttribute xsi:type='typens:EvaluatedNetworkAttribute'><ID>%d</ID><Name>%s</Name>"
             "<Units>Unknown</Units><DataType>esriNADTInteger</DataType><UsageType>%s</UsageType>"
@@ -139,22 +203,28 @@ def source_directions():
             % (street_name_fields("name", 1), street_name_fields("ref", 2)))
 
 
-def travel_mode(name, ttype, imp, restrictions, uturn):
-    params = [{"attributeName": r[0], "parameterName": "Restriction Usage", "value": -1} for r in RESTR]
+def travel_mode(name, ttype, imp, restrictions, uturn, time_attr=None):
+    params = [{"attributeName": r[0], "parameterName": "Restriction Usage", "value": restriction_usage(r)} for r in RESTR]
     return json.dumps({"name": name, "type": ttype, "description": "OpenStreetMap %s" % name.lower(),
-                       "impedanceAttributeName": imp, "timeAttributeName": imp, "distanceAttributeName": "Length",
+                       "impedanceAttributeName": imp, "timeAttributeName": time_attr or imp,
+                       "distanceAttributeName": "Length",
                        "restrictionAttributeNames": restrictions, "attributeParameterValues": params,
                        "useHierarchy": False, "uturnAtJunctions": uturn,
                        "simplificationTolerance": None, "simplificationToleranceUnits": "esriMeters"},
                       separators=(",", ":"))
 
 
+DRIVING_RESTR = ["Driving: Oneway", "Driving: Not Allowed", "Driving: Avoid Private Roads"]
 MODES = [
-    travel_mode("Driving", "AUTOMOBILE", "DriveTime", ["Driving: Oneway", "Driving: Not Allowed"],
+    travel_mode("Driving", "AUTOMOBILE", "DriveTime", DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections"),
+    travel_mode("Walking", "WALK", "WalkTime", ["Walking: Not Allowed", "Walking: Avoid Private Roads"],
+                "esriNFSBAllowBacktrack"),
+    travel_mode("Cycling", "OTHER", "BikeTime",
+                ["Cycling: Oneway", "Cycling: Not Allowed", "Cycling: Avoid Private Roads"],
                 "esriNFSBAtDeadEndsAndIntersections"),
-    travel_mode("Walking", "WALK", "WalkTime", ["Walking: Not Allowed"], "esriNFSBAllowBacktrack"),
-    travel_mode("Cycling", "OTHER", "BikeTime", ["Cycling: Oneway", "Cycling: Not Allowed"],
-                "esriNFSBAtDeadEndsAndIntersections"),
+    # shortest path by car (Esri's standard "Driving Distance" mode)
+    travel_mode("Driving Distance", "AUTOMOBILE", "Length", DRIVING_RESTR,
+                "esriNFSBAtDeadEndsAndIntersections", time_attr="DriveTime"),
 ]
 
 
@@ -164,12 +234,15 @@ JUNCTION_RESTR = {"Driving: Not Allowed": "!car_ok! != 1", "Walking: Not Allowed
 TURN_RESTR = {"Driving: Not Allowed": "!car_r! == 1", "Cycling: Not Allowed": "!bike_r! == 1"}
 
 
-def build(base, source="roads", time_zone=False, junction_source=None, turn_source=None):
+def build(base, source="roads", time_zone=False, junction_source=None, turn_source=None, turn_delays=True):
     """Return the routing template XML for a base template string.
 
     ``junction_source`` (barrier points) and ``turn_source`` (restricted
     turns) name the extra sources of the base template; the travel modes'
     "Not Allowed" restrictions are evaluated on them too.
+
+    With ``turn_delays`` DriveTime gets ArcGIS Pro's Turn Category evaluator
+    (seconds per left, right, straight and reverse turn by road category).
 
     With ``time_zone`` the network gets a TimeZoneID attribute (value 1 on every
     edge) that refers to the first row of a ``TimeZones`` table, which must
@@ -181,11 +254,15 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
         attrs.append(attr(i, name, "Minutes", "esriNADTDouble", "esriNAUTCost", False))
         i += 1
         for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
-            assigns.append(default_assign(name, "xs:double", 0, elem))
+            if elem == "esriNETTurn" and turn_delays and name == TURN_DELAY_ATTRIBUTE:
+                assigns.append(turn_delay_assign(name))
+            else:
+                assigns.append(default_assign(name, "xs:double", 0, elem))
         for d in ("esriNEDAlongDigitized", "esriNEDAgainstDigitized"):
             assigns.append(source_assign(name, d, "v(%s)" % field, PRELOGIC, source))
-    for name, along, against in RESTR:
-        attrs.append(attr(i, name, "Unknown", "esriNADTBoolean", "esriNAUTRestriction", True))
+    for r in RESTR:
+        name, along, against = r[:3]
+        attrs.append(attr(i, name, "Unknown", "esriNADTBoolean", "esriNAUTRestriction", True, restriction_usage(r)))
         i += 1
         for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
             assigns.append(default_assign(name, "xs:boolean", "false", elem))
@@ -241,10 +318,11 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
     return out
 
 
-def build_file(base_xml, out_xml, source="roads", time_zone=False, junction_source=None, turn_source=None):
+def build_file(base_xml, out_xml, source="roads", time_zone=False, junction_source=None, turn_source=None,
+               turn_delays=True):
     with open(base_xml, encoding="utf-8-sig") as f:
         base = f.read()
-    xml = build(base, source, time_zone, junction_source, turn_source)
+    xml = build(base, source, time_zone, junction_source, turn_source, turn_delays)
     with open(out_xml, "w", encoding="utf-8", newline="") as f:
         f.write(xml)
     return out_xml

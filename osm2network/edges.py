@@ -28,12 +28,17 @@ FIELDS = [
     ("car_ok", "SHORT", None, "Car allowed"),
     ("foot_ok", "SHORT", None, "Walking allowed"),
     ("bike_ok", "SHORT", None, "Cycling allowed"),
+    ("car_prv", "SHORT", None, "Private for cars (avoided)"),
+    ("foot_prv", "SHORT", None, "Private for walking (avoided)"),
+    ("bike_prv", "SHORT", None, "Private for cycling (avoided)"),
     ("length_m", "DOUBLE", None, "Length (m)"),
     ("car_min", "DOUBLE", None, "Car time (min)"),
     ("walk_min", "DOUBLE", None, "Walk time (min)"),
     ("bike_min", "DOUBLE", None, "Bike time (min)"),
 ]
 FIELD_NAMES = [f[0] for f in FIELDS]
+# fields added after v0.1.0; Update OSM Network Dataset works without them
+NEWER_FIELDS = ("car_prv", "foot_prv", "bike_prv")
 
 
 class Edge(object):
@@ -94,7 +99,7 @@ def read_osm(path, log=print):
     return ways, ids, lons, lats
 
 
-def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=()):
+def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rules.DEFAULT_PROFILE):
     """Yield Edge objects, split at shared nodes (and at split_at node ids), with per-mode times."""
     # how often each node is used: ends count twice so ways always split there
     all_refs = []
@@ -118,9 +123,9 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=()):
         if len(refs) < 2:
             continue
         pos, found, cnt = lookup(refs)
-        car, foot, bike = rules.modes(tags)
-        car_kph = rules.car_speed(tags) if car else 0
-        ms = rules.parse_maxspeed(tags.get("maxspeed"))
+        (car, foot, bike), prv = rules.access(tags)
+        car_kph = rules.car_speed(tags, profile) if car else 0
+        ms = rules.maxspeed(tags)
         ow = rules.oneway(tags)
         bow = rules.oneway(tags, for_bike=True)
         seg, seg_ids = [], []
@@ -129,19 +134,19 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=()):
             if not found[i]:
                 # missing node (clipped extract): end the current piece here
                 if len(seg) >= 2:
-                    yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length)
+                    yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
                 seg, seg_ids = [], []
                 continue
             seg.append((float(lons[pos[i]]), float(lats[pos[i]])))
             seg_ids.append(int(refs[i]))
             if i > 0 and cnt[i] >= 2 and len(seg) >= 2:
-                yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length)
+                yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
                 seg, seg_ids = [seg[-1]], [seg_ids[-1]]
         if len(seg) >= 2:
-            yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length)
+            yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
 
 
-def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length):
+def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv):
     length = 0.0
     for (x1, y1), (x2, y2) in zip(seg, seg[1:]):
         length += haversine(x1, y1, x2, y2)
@@ -153,6 +158,7 @@ def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_le
         float(wid), tags.get("highway"), tags.get("name"), tags.get("ref"), ow, bow, ms,
         float(car_kph) if car else None,
         int(bool(car)), int(bool(foot)), int(bool(bike)),
+        int(bool(prv[0])), int(bool(prv[1])), int(bool(prv[2])),
         round(length, 3),
         minutes(car_kph) if car and car_kph else None,
         minutes(rules.WALK_SPEED) if foot else None,

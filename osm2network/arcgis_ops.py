@@ -14,6 +14,7 @@ import numpy as np
 
 from . import edges as E
 from . import routing_services as R
+from . import rules
 from . import template as T
 
 DEFAULT_FDS = "OSM"
@@ -110,7 +111,7 @@ def _relink_turns(nd, turns):
             arcpy.AddWarning(result.getMessage(i))
 
 
-def _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers=()):
+def _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers=(), profile=rules.DEFAULT_PROFILE):
     """Split ways into edges and write them to a WGS 84 scratch feature class.
 
     Returns (scratch feature class, list of edges).
@@ -124,8 +125,9 @@ def _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers=()):
         arcpy.management.AddField(tmp_fc, name, ftype, field_length=length, field_alias=alias)
 
     _progress("Splitting ways at intersections and computing travel times")
+    _msg("Car speed profile: " + profile)
     split_at = [b.node for b in barriers]
-    edge_list = list(E.build_edges(ways, ids, lons, lats, split_at=split_at))
+    edge_list = list(E.build_edges(ways, ids, lons, lats, split_at=split_at, profile=profile))
     if keep_connected:
         _progress("Keeping the largest connected network for each travel mode")
         edge_list = E.keep_largest_components(edge_list, log=_msg, barriers=barriers)
@@ -203,7 +205,7 @@ def _read_all(osm_file):
 
 
 def import_osm(osm_file, gdb, fds_name=DEFAULT_FDS, roads_name=DEFAULT_ROADS,
-               spatial_ref=None, overwrite=False, keep_connected=True):
+               spatial_ref=None, overwrite=False, keep_connected=True, speed_profile=rules.DEFAULT_PROFILE):
     """Read an OSM file and write a routable road feature class.
 
     With keep_connected, each travel mode is closed on the edges outside its
@@ -234,7 +236,7 @@ def import_osm(osm_file, gdb, fds_name=DEFAULT_FDS, roads_name=DEFAULT_ROADS,
                                      "Use another geodatabase." % (name, gdb))
     arcpy.management.CreateFeatureDataset(gdb, fds_name, spatial_ref)
 
-    tmp_fc, edge_list = _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers)
+    tmp_fc, edge_list = _write_edges_wgs84(ways, ids, lons, lats, keep_connected, barriers, speed_profile)
     turns = E.build_turns(edge_list, restrictions, log=_msg)
     _progress("Projecting to %s" % spatial_ref.name)
     arcpy.management.Project(tmp_fc, roads, spatial_ref)
@@ -382,13 +384,15 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
 # ---------------------------------------------------------------------------
 
 def complete(osm_file, gdb, fds_name=DEFAULT_FDS, network_name=DEFAULT_NETWORK,
-             spatial_ref=None, overwrite=False, keep_connected=True, time_zone=DEFAULT_TIME_ZONE):
-    roads = import_osm(osm_file, gdb, fds_name, DEFAULT_ROADS, spatial_ref, overwrite, keep_connected)
+             spatial_ref=None, overwrite=False, keep_connected=True, time_zone=DEFAULT_TIME_ZONE,
+             speed_profile=rules.DEFAULT_PROFILE):
+    roads = import_osm(osm_file, gdb, fds_name, DEFAULT_ROADS, spatial_ref, overwrite, keep_connected,
+                       speed_profile)
     add_indexes(roads)
     return create_network(roads, network_name, time_zone=time_zone)
 
 
-def update_network(nd, osm_file, keep_connected=True):
+def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAULT_PROFILE):
     """Reload a network dataset's roads from a newer OSM file and rebuild it.
 
     The network dataset, its attributes and travel modes, and the feature
@@ -406,6 +410,11 @@ def update_network(nd, osm_file, keep_connected=True):
         sr = arcpy.Describe(fds).spatialReference
         before = int(arcpy.management.GetCount(roads)[0])
         missing = [f for f in E.FIELD_NAMES if not arcpy.ListFields(roads, f)]
+        newer = [f for f in missing if f in E.NEWER_FIELDS]
+        missing = [f for f in missing if f not in E.NEWER_FIELDS]
+        if newer:
+            _msg("This network was made by an older version (no %s); create it again to use them."
+                 % ", ".join(newer))
         if missing:
             raise arcpy.ExecuteError("%s was not created by OSM2Network (missing fields: %s)"
                                      % (roads, ", ".join(missing)))
@@ -414,7 +423,7 @@ def update_network(nd, osm_file, keep_connected=True):
         b_fc, t_fc = extra_names(roads)
         has_extras = arcpy.Exists(b_fc) and arcpy.Exists(t_fc)
         tmp_fc, edge_list = _write_edges_wgs84(ways, ids, lons, lats, keep_connected,
-                                               barriers if has_extras else ())
+                                               barriers if has_extras else (), speed_profile)
         if has_extras:
             turns = E.build_turns(edge_list, restrictions, log=_msg)
         else:

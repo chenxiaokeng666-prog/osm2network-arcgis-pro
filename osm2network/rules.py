@@ -4,14 +4,45 @@ Speeds follow the defaults of the OSRM car, foot and bicycle profiles in a
 simplified form. Edit the tables below to tune the network for your region;
 every value is documented in docs/data-model.md.
 """
+import re
 
-# km/h per highway class for cars
-CAR_SPEED = {
-    "motorway": 90, "motorway_link": 45, "trunk": 85, "trunk_link": 40,
-    "primary": 65, "primary_link": 30, "secondary": 55, "secondary_link": 25,
-    "tertiary": 40, "tertiary_link": 20, "unclassified": 25, "residential": 25,
-    "living_street": 10, "service": 15,
+# Car speed profiles, km/h per highway class: (default, ceiling).
+# The default is used when a way has no maxspeed. A tagged maxspeed gives
+# MAXSPEED_FACTOR (0.92 from 100 km/h) x maxspeed (traffic rarely flows at the limit, as in OSRM and
+# GraphHopper), never above the ceiling (which also guards against mistags such
+# as maxspeed=90 on a residential street). See docs/data-model.md.
+SPEED_PROFILES = {
+    # OSRM car profile defaults
+    "Generic": {
+        "motorway": (90, 120), "motorway_link": (45, 70), "trunk": (85, 110), "trunk_link": (40, 60),
+        "primary": (65, 90), "primary_link": (30, 50), "secondary": (55, 80), "secondary_link": (25, 45),
+        "tertiary": (40, 65), "tertiary_link": (20, 40), "unclassified": (25, 55), "residential": (25, 45),
+        "living_street": (10, 15), "service": (15, 25),
+    },
+    # Saudi Arabia: legal limits urban 50, rural 120, some highways 140 (KSA Driver's Manual);
+    # defaults from observed speeds (OpenStreetMapSpeeds SA / SA-04) and tagged limits in Al Khobar.
+    "Saudi Arabia": {
+        "motorway": (90, 120), "motorway_link": (50, 60), "trunk": (70, 100), "trunk_link": (40, 50),
+        "primary": (55, 80), "primary_link": (30, 40), "secondary": (45, 65), "secondary_link": (30, 40),
+        "tertiary": (35, 55), "tertiary_link": (30, 40), "unclassified": (30, 50), "residential": (25, 40),
+        "living_street": (10, 10), "service": (15, 15),
+    },
 }
+DEFAULT_PROFILE = "Generic"
+# share of a tagged maxspeed that traffic keeps: near the limit on fast roads
+# (100 km/h and more), lower on urban roads, where junction delay comes on top
+MAXSPEED_FACTOR = 0.8
+FAST_MAXSPEED = 100
+FAST_MAXSPEED_FACTOR = 0.92
+# service=parking_aisle/driveway/... : car speed x this factor (OSRM service penalties)
+SLOW_SERVICE = {"parking_aisle", "driveway", "alley", "drive-through", "drive_through"}
+SLOW_SERVICE_FACTOR = 0.5
+ROUNDABOUT_MAX = 25  # km/h inside roundabouts
+# maxspeed zone codes ("SA:urban", "DE:rural") -> km/h when the country is not listed
+ZONE_SPEEDS = {"urban": 50, "rural": 90, "trunk": 110, "motorway": 120, "living_street": 20, "walk": 6}
+COUNTRY_ZONE_SPEEDS = {"SA": {"urban": 50, "rural": 120, "motorway": 120}}
+
+CAR_SPEED = {k: v[0] for k, v in SPEED_PROFILES[DEFAULT_PROFILE].items()}
 WALK_SPEED = 5.0     # km/h
 BIKE_SPEED = 15.0    # km/h
 BIKE_PUSH = 6.0      # km/h, pushing the bike on footways
@@ -23,34 +54,70 @@ BIKE_HIGHWAYS = (set(CAR_SPEED) - {"motorway", "motorway_link"}) | {
     "cycleway", "path", "track"}
 BIKE_PUSH_HIGHWAYS = {"footway", "pedestrian", "platform", "corridor"}
 
-NO = {"no", "private", "agricultural", "forestry", "delivery"}
+# access values: closed to the mode, or open but avoided (private roads, gated
+# compounds, destination-only streets: reachable at the start or end of a route,
+# avoided for through traffic, as in OSRM, GraphHopper and Valhalla)
+NO = {"no", "agricultural", "forestry", "psv", "bus", "taxi", "emergency", "military", "use_sidepath",
+      "discouraged_no"}
+# values that name another vehicle type close the way to cars and bikes, not to walkers
+FOOT_NO = NO - {"psv", "bus", "taxi"}
+PRIVATE = {"private", "delivery", "destination", "customers", "permit", "residents"}
 YES = {"yes", "designated", "permissive", "official"}
+# barrier nodes: these access values close the barrier (a private gate is closed)
+BARRIER_NO = {"no", "private", "agricultural", "forestry", "delivery"}
 
-# tags copied from OSM; everything else is dropped
+# tags copied from OSM; everything else is dropped. Every key read by modes(),
+# oneway() or car_speed() must be listed here or it has no effect on the edges.
 TAGS = ("highway", "name", "ref", "oneway", "oneway:bicycle", "cycleway", "junction",
-        "maxspeed", "access", "motor_vehicle", "motorcar", "vehicle", "foot",
-        "bicycle", "service", "area")
+        "maxspeed", "maxspeed:forward", "maxspeed:backward", "access", "motor_vehicle", "motorcar",
+        "vehicle", "foot", "bicycle", "service", "area", "motorroad")
+
+# highway areas that can be walked around (along their outline)
+WALK_AREAS = {"pedestrian", "footway", "platform"}
 
 
 def is_routable(tags):
     """True for ways that at least one travel mode can use."""
-    if "highway" not in tags or tags.get("area") == "yes":
+    if "highway" not in tags:
+        return False
+    if tags.get("area") == "yes" and tags["highway"] not in WALK_AREAS:
         return False
     car, foot, bike = modes(tags)
     return bool(car or foot or bike)
 
 
+_NUM = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(km/h|kmh|kph|mph|knots)?\s*$")
+
+
 def parse_maxspeed(value):
-    """'50', '30 mph', '50 km/h' -> km/h, or None."""
+    """'50', '50km/h', '30 mph', '60;80', 'SA:urban' -> km/h, or None.
+
+    A list of values gives the lowest; 'none', 'signals' and unknown values give None.
+    """
     if not value:
         return None
-    v = value.strip().lower()
-    try:
-        if v.endswith("mph"):
-            return float(v[:-3]) * 1.609344
-        return float(v.split()[0])
-    except ValueError:
-        return None
+    speeds = []
+    for part in value.strip().lower().split(";"):
+        part = part.strip()
+        m = _NUM.match(part)
+        if m:
+            v = float(m.group(1))
+            unit = m.group(2)
+            if unit == "mph":
+                v *= 1.609344
+            elif unit == "knots":
+                v *= 1.852
+            if v > 0:
+                speeds.append(v)
+        elif part == "walk":
+            speeds.append(ZONE_SPEEDS["walk"])
+        elif ":" in part:
+            country, zone = part.split(":", 1)
+            zone = zone.split()[0] if zone else zone
+            v = COUNTRY_ZONE_SPEEDS.get(country.upper(), {}).get(zone, ZONE_SPEEDS.get(zone))
+            if v:
+                speeds.append(float(v))
+    return min(speeds) if speeds else None
 
 
 def oneway(tags, for_bike=False):
@@ -65,7 +132,7 @@ def oneway(tags, for_bike=False):
         return "FT"
     if v in ("-1", "reverse"):
         return "TF"
-    if v in ("no", "0", "false"):
+    if v in ("no", "0", "false", "alternating"):
         return "B"
     if tags.get("junction") in ("roundabout", "circular"):
         return "FT"
@@ -74,38 +141,100 @@ def oneway(tags, for_bike=False):
     return "B"
 
 
-def modes(tags):
-    """Return (car_allowed, foot_allowed, bike_speed_kmh_or_None)."""
+def _access(tags, keys):
+    """The most specific access value that is tagged, e.g. motorcar before vehicle before access."""
+    for k in keys:
+        v = tags.get(k)
+        if v:
+            return v.split(";")[0].strip()
+    return None
+
+
+CAR_KEYS = ("motorcar", "motor_vehicle", "vehicle", "access")
+FOOT_KEYS = ("foot", "access")
+BIKE_KEYS = ("bicycle", "vehicle", "access")
+
+
+def access(tags):
+    """Per-mode access: ((car, foot, bike) allowed, (car, foot, bike) private).
+
+    Bike "allowed" is the bike speed in km/h or None. Private means the way may be
+    used but is avoided (access=private/destination/...).
+    """
     hw = tags.get("highway")
-    access = tags.get("access")
-    car = hw in CAR_SPEED and tags.get("area") != "yes"
-    mv = tags.get("motorcar") or tags.get("motor_vehicle") or tags.get("vehicle")
-    if car and ((access in NO and mv not in YES) or mv in NO):
+    is_area = tags.get("area") == "yes"
+    car_v, foot_v, bike_v = _access(tags, CAR_KEYS), _access(tags, FOOT_KEYS), _access(tags, BIKE_KEYS)
+
+    car = hw in CAR_SPEED and not is_area and car_v not in NO
+    if hw == "service" and tags.get("service") == "emergency_access" and car_v not in YES:
         car = False
-    if hw == "service" and tags.get("service") == "emergency_access":
+    if tags.get("oneway") == "reversible":
         car = False
-    foot = hw in FOOT_HIGHWAYS
-    if tags.get("foot") in YES:
-        foot = True
-    if tags.get("foot") in NO or (access in NO and tags.get("foot") not in YES):
+
+    motorroad = tags.get("motorroad") == "yes"
+    foot = (hw in FOOT_HIGHWAYS or foot_v in YES) and foot_v not in FOOT_NO
+    if motorroad and tags.get("foot") not in YES:
         foot = False
+
     bike = None
     if hw in BIKE_HIGHWAYS or tags.get("bicycle") in YES:
         bike = BIKE_SPEED
     elif hw in BIKE_PUSH_HIGHWAYS:
         bike = BIKE_PUSH
-    if tags.get("bicycle") in NO or (access in NO and tags.get("bicycle") not in YES):
+    if is_area and bike:
+        bike = BIKE_PUSH
+    if tags.get("bicycle") == "dismount" and bike:
+        bike = BIKE_PUSH
+    if bike_v in NO or (motorroad and tags.get("bicycle") not in YES):
         bike = None
-    return car, foot, bike
+
+    private = (bool(car) and car_v in PRIVATE, bool(foot) and foot_v in PRIVATE,
+               bool(bike) and bike_v in PRIVATE)
+    return (car, foot, bike), private
 
 
-def car_speed(tags):
-    """Car speed in km/h: the class default, capped by maxspeed when tagged."""
-    base = CAR_SPEED.get(tags.get("highway"), 0)
+def modes(tags):
+    """Return (car_allowed, foot_allowed, bike_speed_kmh_or_None)."""
+    return access(tags)[0]
+
+
+def car_speed(tags, profile=DEFAULT_PROFILE):
+    """Car speed in km/h for a way.
+
+    Untagged ways get the profile's class default. A tagged maxspeed gives
+    MAXSPEED_FACTOR x maxspeed (FAST_MAXSPEED_FACTOR from 100 km/h), capped by the class ceiling; slow service roads
+    and roundabouts are slowed further.
+    """
+    table = SPEED_PROFILES.get(profile) or SPEED_PROFILES[DEFAULT_PROFILE]
+    hw = tags.get("highway")
+    if hw not in table:
+        return 0
+    default, ceiling = table[hw]
+    raw = (tags.get("maxspeed") or "").strip().lower()
+    ms = maxspeed(tags)
+    if raw == "none":
+        speed = ceiling
+    elif ms:
+        factor = FAST_MAXSPEED_FACTOR if ms >= FAST_MAXSPEED else MAXSPEED_FACTOR
+        speed = min(ms * factor, ceiling)
+    else:
+        speed = default
+    if hw == "service" and tags.get("service") in SLOW_SERVICE:
+        speed *= SLOW_SERVICE_FACTOR
+    if tags.get("junction") in ("roundabout", "circular"):
+        speed = min(speed, ROUNDABOUT_MAX)
+    return round(max(speed, 5.0), 2)
+
+
+def maxspeed(tags):
+    """maxspeed in km/h, falling back to the lower of maxspeed:forward/backward."""
     ms = parse_maxspeed(tags.get("maxspeed"))
     if ms:
-        return min(base, ms) if base else ms
-    return base
+        return ms
+    fw = parse_maxspeed(tags.get("maxspeed:forward"))
+    bw = parse_maxspeed(tags.get("maxspeed:backward"))
+    vals = [v for v in (fw, bw) if v]
+    return min(vals) if vals else None
 
 
 # Barriers (OSM nodes tagged barrier=*). Values that stop each mode unless the
@@ -137,22 +266,22 @@ def barrier_modes(tags):
     bike = b not in BARRIER_BLOCKS_BIKE
     if (b == "kerb" and tags.get("kerb") in OPEN_KERBS) or (b == "bollard" and tags.get("bollard") == "rising"):
         car = bike = True
-    if access in NO or locked:
+    if access in BARRIER_NO or locked:
         car = foot = bike = False
     elif access in YES:
         car = foot = bike = True
     mv = tags.get("motorcar") or tags.get("motor_vehicle") or tags.get("vehicle")
     if mv in YES:
         car = True
-    elif mv in NO:
+    elif mv in BARRIER_NO:
         car = False
     if tags.get("foot") in YES:
         foot = True
-    elif tags.get("foot") in NO:
+    elif tags.get("foot") in BARRIER_NO:
         foot = False
     if tags.get("bicycle") in YES or tags.get("vehicle") in YES:
         bike = True
-    elif tags.get("bicycle") in NO or tags.get("vehicle") in NO:
+    elif tags.get("bicycle") in BARRIER_NO or tags.get("vehicle") in BARRIER_NO:
         bike = False
     return car, foot, bike
 

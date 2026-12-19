@@ -2,7 +2,7 @@
 
 Run with ArcGIS Pro's Python (propy.bat) on a machine with Network Analyst:
 
-    propy tests/arcgis/smoke_test.py <input.osm.pbf> <work_folder>
+    propy tests/arcgis/smoke_test.py <input.osm.pbf> <work_folder> [speed profile]
 
 It runs the toolbox itself (not only the library), checks the outputs and
 writes <work_folder>/smoke_result.json. Exit code 0 means pass.
@@ -47,7 +47,10 @@ def write_subset(osm_file, out_osm):
     return len(keep)
 
 
-def main(osm_file, work):
+CHECKED_MODES = ("Cycling", "Driving", "Walking")  # the modes Check OSM Network solves
+
+
+def main(osm_file, work, profile="Generic"):
     os.makedirs(work, exist_ok=True)
     gdb = os.path.join(work, "smoke.gdb")
     if arcpy.Exists(gdb):
@@ -59,7 +62,9 @@ def main(osm_file, work):
     result = {"arcgis_pro": arcpy.GetInstallInfo()["Version"]}
 
     t = time.time()
-    arcpy.osm2network.CreateOSMNetworkDataset(osm_file, gdb, "OSM", "OSM_ND", None, True, True)
+    arcpy.osm2network.CreateOSMNetworkDataset(osm_file, gdb, "OSM", "OSM_ND", None, True, True,
+                                              speed_profile=profile)
+    result["speed_profile"] = profile
     result["complete_s"] = round(time.time() - t, 2)
     print(arcpy.GetMessages())
 
@@ -69,7 +74,7 @@ def main(osm_file, work):
     result["edges"] = int(arcpy.management.GetCount(roads)[0])
     modes = sorted(arcpy.nax.GetTravelModes(nd).keys())
     result["travel_modes"] = modes
-    assert modes == ["Cycling", "Driving", "Walking"], modes
+    assert modes == ["Cycling", "Driving", "Driving Distance", "Walking"], modes
 
     routes = os.path.join(gdb, "CheckRoutes")
     arcpy.osm2network.CheckOSMNetwork(nd, 50, 42, routes)
@@ -79,7 +84,7 @@ def main(osm_file, work):
         for (m,) in cur:
             counts[m] = counts.get(m, 0) + 1
     result["routes_solved_of_50"] = counts
-    for m in modes:
+    for m in CHECKED_MODES:
         assert counts.get(m, 0) >= 48, "too few %s routes: %s" % (m, counts)
 
     # second run with explicit steps, to cover the step-by-step tools.
@@ -114,7 +119,7 @@ def main(osm_file, work):
     n_new = int(arcpy.management.GetCount(roads3)[0])
     result["update_edges"] = [n_old, n_new]
     assert n_new == result["edges"] and n_new > n_old, (n_old, n_new)
-    assert sorted(arcpy.nax.GetTravelModes(nd3).keys()) == ["Cycling", "Driving", "Walking"]
+    assert sorted(arcpy.nax.GetTravelModes(nd3).keys()) == ["Cycling", "Driving", "Driving Distance", "Walking"]
     routes3 = os.path.join(gdb3, "CheckRoutes")
     arcpy.osm2network.CheckOSMNetwork(nd3, 20, 7, routes3)
     counts3 = {}
@@ -122,7 +127,7 @@ def main(osm_file, work):
         for (m,) in cur:
             counts3[m] = counts3.get(m, 0) + 1
     result["update_routes_solved_of_20"] = counts3
-    for m in modes:
+    for m in CHECKED_MODES:
         assert counts3.get(m, 0) >= 19, "too few %s routes after update: %s" % (m, counts3)
 
     with open(os.path.join(work, "smoke_result.json"), "w") as f:
@@ -132,6 +137,6 @@ def main(osm_file, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])

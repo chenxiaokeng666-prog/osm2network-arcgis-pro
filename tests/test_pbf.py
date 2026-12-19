@@ -28,7 +28,7 @@ def test_varint():
 
 def test_xml_reader():
     ways = list(osmxml.read_ways(os.path.join(HERE, "data", "tiny.osm"), rules.is_routable))
-    assert len(ways) == 5
+    assert len(ways) == 6
     nodes = {i: (x, y) for ids, xs, ys in osmxml.read_nodes(os.path.join(HERE, "data", "tiny.osm"))
              for i, x, y in zip(ids, xs, ys)}
     assert nodes[1] == (7.42, 43.73)
@@ -74,8 +74,8 @@ def test_extra_extract_against_osmium():
 def test_amsterdam_edges():
     ways, ids, lons, lats = E.read_osm(AMS, log=lambda *_: None)
     es = list(E.build_edges(ways, ids, lons, lats))
-    assert len(ways) == 10400
-    assert len(es) == 18982
+    assert len(ways) == 11151
+    assert len(es) == 21982
     assert E.utm_epsg(float(lons.mean()), float(lats.mean())) == 32631
 
 
@@ -84,7 +84,7 @@ def test_amsterdam_largest_connected_network():
     lines = []
     E.keep_largest_components(E.build_edges(ways, ids, lons, lats), log=lines.append)
     assert lines == [
-        "car: kept 6470 edges in the largest connected network, closed 802 outside it",
-        "foot: kept 17709 edges in the largest connected network, closed 1032 outside it",
-        "bike: kept 16212 edges in the largest connected network, closed 1535 outside it",
+        "car: kept 6837 edges in the largest connected network, closed 902 outside it",
+        "foot: kept 19952 edges in the largest connected network, closed 1285 outside it",
+        "bike: kept 17121 edges in the largest connected network, closed 1832 outside it",
     ]
