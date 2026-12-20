@@ -20,6 +20,11 @@ All notable changes are listed here. The format follows
   results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
 
 ### Added
+- Travel modes for alternative routes: **Driving Avoiding Highways** (new restriction **Driving:
+  Avoid Limited Access Roads**, avoid medium as in Esri's services; new field `limited`) and
+  **Driving Without Hierarchy**. `docs/data-model.md` also shows how a service finds an
+  alternative to any route with a scaled-cost line barrier; `tests/arcgis/alternatives_test.py`
+  checks both in ArcGIS Pro.
 - Contributor guide: how to find starter issues (`good first issue`, `help wanted`,
   `no-arcgis-needed`, `needs-arcgis-pro` labels), how changes that need ArcGIS Pro are tested by
   maintainers before merge, and a link to Discussions for questions and ideas.
