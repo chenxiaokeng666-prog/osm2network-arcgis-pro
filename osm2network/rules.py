@@ -29,6 +29,32 @@ SPEED_PROFILES = {
     },
 }
 DEFAULT_PROFILE = "Generic"
+
+# Car delays in seconds at traffic control nodes, per profile.
+# Generic: OSRM car profile defaults (profiles/lib/obstacles.lua: traffic signals 2 s,
+# stop 2 s, give way 1 s; profiles/car.lua barrier_penalties: gate 60 s). OSRM adds
+# nothing at an unsignalised crossing. A signalised pedestrian crossing counts as a
+# traffic signal, as in BRouter's car profile (OSM wiki Tag:crossing=traffic_signals).
+# Saudi Arabia: signals 20 s, the HCM level-of-service B/C boundary for control delay at
+# signalised intersections (FHWA Traffic Signal Timing Manual, Table 3-3); other values
+# as Generic. Signal inference is off: no router documents it; turn it on only when the
+# OD benchmark shows it helps.
+NODE_DELAYS = {
+    "Generic": {"traffic_signals": 2, "stop": 2, "give_way": 1, "crossing": 0, "crossing_signals": 2,
+                "gate": 60, "infer_signals": False, "inferred_signals": 2},
+    "Saudi Arabia": {"traffic_signals": 20, "stop": 2, "give_way": 1, "crossing": 0, "crossing_signals": 20,
+                     "gate": 60, "infer_signals": False, "inferred_signals": 20},
+}
+GATES = {"gate", "lift_gate", "swing_gate", "sliding_gate", "bump_gate", "hampshire_gate", "toll_booth",
+         "border_control"}
+# signal nodes this close together (metres) belong to one junction: Valhalla's
+# kMaxInternalLength (baldr/graphconstants.h), the longest internal intersection edge.
+# A divided-road crossing has 2-4 signal nodes and a route passes about two, while HCM
+# control delay is per intersection, so each gets half the delay.
+SIGNAL_CLUSTER_M = 32
+# highway classes whose crossings get an inferred signal (Saudi Arabia profile)
+SIGNAL_CLASSES = {"trunk", "primary", "secondary"}
+
 # share of a tagged maxspeed that traffic keeps: near the limit on fast roads
 # (100 km/h and more), lower on urban roads, where junction delay comes on top
 MAXSPEED_FACTOR = 0.8
@@ -38,6 +64,20 @@ FAST_MAXSPEED_FACTOR = 0.92
 SLOW_SERVICE = {"parking_aisle", "driveway", "alley", "drive-through", "drive_through"}
 SLOW_SERVICE_FACTOR = 0.5
 ROUNDABOUT_MAX = 25  # km/h inside roundabouts
+# car speed caps in km/h by surface and tracktype: OSRM car profile (profiles/car.lua
+# surface_speeds, tracktype_speeds)
+SURFACE_SPEEDS = {"cement": 80, "compacted": 80, "fine_gravel": 80, "paving_stones": 60, "metal": 60,
+                  "bricks": 60, "grass": 40, "wood": 40, "sett": 40, "grass_paver": 40, "gravel": 40,
+                  "unpaved": 40, "ground": 40, "dirt": 40, "pebblestone": 40, "tartan": 40, "cobblestone": 30,
+                  "clay": 30, "earth": 20, "stone": 20, "rocky": 20, "sand": 20, "laterite": 15, "mud": 10,
+                  "ice": 20, "snow": 30}
+TRACKTYPE_SPEEDS = {"grade1": 60, "grade2": 40, "grade3": 30, "grade4": 25, "grade5": 20}
+# unpaved surfaces (OSM wiki Key:surface, "unpaved" group) and tracktypes (Key:tracktype:
+# grade1 is solid, usually paved)
+UNPAVED_SURFACES = {"unpaved", "compacted", "fine_gravel", "gravel", "shells", "rock", "pebblestone",
+                    "ground", "dirt", "earth", "grass", "grass_paver", "metal_grid", "mud", "sand",
+                    "woodchips", "snow", "ice", "salt", "clay", "laterite", "rocky"}
+UNPAVED_TRACKTYPES = {"grade2", "grade3", "grade4", "grade5"}
 # maxspeed zone codes ("SA:urban", "DE:rural") -> km/h when the country is not listed
 ZONE_SPEEDS = {"urban": 50, "rural": 90, "trunk": 110, "motorway": 120, "living_street": 20, "walk": 6}
 COUNTRY_ZONE_SPEEDS = {"SA": {"urban": 50, "rural": 120, "motorway": 120}}
@@ -70,7 +110,8 @@ BARRIER_NO = {"no", "private", "agricultural", "forestry", "delivery"}
 # oneway() or car_speed() must be listed here or it has no effect on the edges.
 TAGS = ("highway", "name", "ref", "oneway", "oneway:bicycle", "cycleway", "junction",
         "maxspeed", "maxspeed:forward", "maxspeed:backward", "access", "motor_vehicle", "motorcar",
-        "vehicle", "foot", "bicycle", "service", "area", "motorroad")
+        "vehicle", "foot", "bicycle", "service", "area", "motorroad", "surface", "tracktype", "toll",
+        "name:ar", "name:en")
 
 # highway areas that can be walked around (along their outline)
 WALK_AREAS = {"pedestrian", "footway", "platform"}
@@ -223,7 +264,35 @@ def car_speed(tags, profile=DEFAULT_PROFILE):
         speed *= SLOW_SERVICE_FACTOR
     if tags.get("junction") in ("roundabout", "circular"):
         speed = min(speed, ROUNDABOUT_MAX)
+    caps = [c for c in (SURFACE_SPEEDS.get(tags.get("surface")), TRACKTYPE_SPEEDS.get(tags.get("tracktype")))
+            if c]
+    if caps:
+        speed = min(speed, *caps)
     return round(max(speed, 5.0), 2)
+
+
+def unpaved(tags):
+    """True for an unpaved road (OSM wiki Key:surface and Key:tracktype)."""
+    return tags.get("surface") in UNPAVED_SURFACES or tags.get("tracktype") in UNPAVED_TRACKTYPES
+
+
+def is_toll(tags):
+    return tags.get("toll") in ("yes", "true", "1") or tags.get("barrier") == "toll_booth"
+
+
+def is_roundabout(tags):
+    return tags.get("junction") in ("roundabout", "circular")
+
+
+_ARABIC = re.compile("[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")
+
+
+def names(tags):
+    """(Arabic name, English name) for directions; each falls back to the plain name."""
+    name = tags.get("name")
+    ar = tags.get("name:ar") or name
+    en = tags.get("name:en") or (name if name and not _ARABIC.search(name) else None) or name
+    return ar, en
 
 
 def maxspeed(tags):
@@ -249,15 +318,68 @@ OPEN_KERBS = {"lowered", "flush", "no"}
 BARRIER_BLOCKS_FOOT = {"fence", "wall", "debris", "yes"}
 BARRIER_BLOCKS_BIKE = {"fence", "wall", "stile", "full-height_turnstile", "turnstile", "kissing_gate", "debris", "yes"}
 # gates are open unless the node says otherwise (access=private, locked=yes, ...)
-BARRIER_TAGS = ("barrier", "kerb", "bollard", "access", "motor_vehicle", "motorcar", "vehicle", "foot", "bicycle", "locked")
+BARRIER_TAGS = ("barrier", "highway", "crossing", "kerb", "bollard", "access", "motor_vehicle", "motorcar",
+                "vehicle", "foot", "bicycle", "locked")
+
+
+CONTROL_HIGHWAYS = {"traffic_signals", "stop", "give_way", "crossing"}
 
 
 def is_barrier(tags):
-    return "barrier" in tags
+    """True for nodes the network needs: barriers and traffic control (signals, stop, give way, crossings)."""
+    return "barrier" in tags or tags.get("highway") in CONTROL_HIGHWAYS
+
+
+def control(tags):
+    """Traffic control kind of a node, a key of NODE_DELAYS, or None."""
+    hw = tags.get("highway")
+    if hw == "traffic_signals":
+        return "traffic_signals"
+    if hw in ("stop", "give_way"):
+        return hw
+    if hw == "crossing" or (tags.get("crossing") and tags.get("crossing") != "no"):
+        if tags.get("crossing") == "no":
+            return None
+        return "crossing_signals" if tags.get("crossing") == "traffic_signals" else "crossing"
+    return None
+
+
+def node_delays(tags, profile=DEFAULT_PROFILE):
+    """Car delay in seconds at a node (traffic control and gates)."""
+    table = NODE_DELAYS.get(profile) or NODE_DELAYS[DEFAULT_PROFILE]
+    delay = 0.0
+    kind = control(tags)
+    if kind:
+        delay += table[kind]
+    if tags.get("barrier") in GATES:
+        delay += table["gate"]
+    return delay
+
+
+def barrier_access(tags):
+    """((car, foot, bike) may pass, (car, foot, bike) private) at a barrier node.
+
+    A private gate (access=private, destination, ...) lets every mode through but
+    is avoided, like a private road; a locked one closes it.
+    """
+    ok = barrier_modes(tags)
+    prv = [False, False, False]
+    b = tags.get("barrier")
+    if b is None or tags.get("locked") == "yes":
+        return ok, tuple(prv)
+    ok = list(ok)
+    open_ = (b not in BARRIER_BLOCKS_CAR or tags.get("motor_vehicle") in YES or tags.get("motorcar") in YES,
+             b not in BARRIER_BLOCKS_FOOT or tags.get("foot") in YES,
+             b not in BARRIER_BLOCKS_BIKE or tags.get("bicycle") in YES)
+    for i, keys in enumerate((CAR_KEYS, FOOT_KEYS, BIKE_KEYS)):
+        v = _access(tags, keys)
+        if v in PRIVATE and open_[i]:
+            ok[i], prv[i] = True, True
+    return tuple(ok), tuple(prv)
 
 
 def barrier_modes(tags):
-    """(car_ok, foot_ok, bike_ok) at a barrier node."""
+    """(car_ok, foot_ok, bike_ok) at a barrier node, private gates closed (see barrier_access)."""
     b = tags.get("barrier")
     access = tags.get("access")
     locked = tags.get("locked") == "yes"

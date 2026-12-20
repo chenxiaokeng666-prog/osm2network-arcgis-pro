@@ -31,6 +31,15 @@ All notable changes are listed here. The format follows
   "no releases or repo not found" while the repository is private.
 
 ### Added
+- **Traffic signals, stop and give-way signs and pedestrian crossings** become points in
+  `Roads_Barriers` with a car delay per Car Speed Profile: OSRM's values in Generic, signals 20 s
+  (HCM level-of-service B/C) in Saudi Arabia. Signal nodes of one divided-road junction share the
+  delay. Sources in `docs/data-model.md`.
+- The Driving travel modes use the hierarchy, as Esri's driving modes do.
+- Restrictions **Driving: Avoid Unpaved Roads** (in the Driving modes), **Driving: Avoid Toll
+  Roads** (for custom modes) and **Walking: Avoid Stairways**. Unpaved roads are also slower (OSRM surface and tracktype speeds).
+- Directions in Arabic and English: street names from `name:ar` and `name:en` (fields `name_ar`,
+  `name_en` with their language); roundabouts get road class 5.
 - **Traffic Profiles** parameter on Create OSM Network Dataset and 4. Build OSM Network Dataset
   (CSV). It adds historical traffic from a profile CSV that you supply (an hourly speed factor or
   congestion level for each weekday; template in `examples/`), and a time-aware `TravelTime` cost
@@ -84,6 +93,8 @@ All notable changes are listed here. The format follows
   Network**, so the roads behind a locked gate are closed instead of left unreachable.
 
 ### Changed
+- Private gates (`access=private|destination|...`) are open but avoided, like private roads, so
+  addresses inside gated compounds can be reached. Locked gates stay closed.
 - A tagged `maxspeed` now gives 0.8 × maxspeed (0.92 from 100 km/h) up to a ceiling per road class. Before, it could
   only lower the class default, so a motorway signed 120 km/h was routed at 90.
 - `maxspeed` parsing reads `50km/h`, `knots`, `60;80`, zone codes such as `SA:urban`, `walk`,

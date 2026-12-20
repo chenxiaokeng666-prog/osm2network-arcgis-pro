@@ -239,11 +239,14 @@ def _load_extras(roads, barriers, turns, spatial_ref, replace=False, versioned=F
     if editor:
         editor.startEditing(False, versioned)
         editor.startOperation()
+    # networks made by older versions lack the newer barrier fields: write what they have
+    names = _barrier_fields(b_fc)
+    keep = [k for k, n in enumerate(names) if arcpy.ListFields(b_fc, n)]
     try:
-        with arcpy.da.InsertCursor(b_fc, ["SHAPE@"] + _barrier_fields(b_fc)) as cur:
+        with arcpy.da.InsertCursor(b_fc, ["SHAPE@"] + [names[k] for k in keep]) as cur:
             for r in barriers:
                 g = arcpy.PointGeometry(arcpy.Point(r.lon, r.lat), wgs84).projectAs(spatial_ref)
-                cur.insertRow([g] + list(r.values))
+                cur.insertRow([g] + [r.values[k] for k in keep])
         with arcpy.da.InsertCursor(t_fc, ["SHAPE@"] + [f[0] for f in E.TURN_FIELDS]) as cur:
             for r in turns:
                 line = arcpy.Polyline(arcpy.Array([arcpy.Point(x, y) for x, y in r.coords]), wgs84)
@@ -260,14 +263,14 @@ def _load_extras(roads, barriers, turns, spatial_ref, replace=False, versioned=F
     return b_fc, t_fc
 
 
-def _read_all(osm_file):
-    """Ways, nodes, barriers and turn restrictions of an OSM file."""
+def _read_all(osm_file, profile=rules.DEFAULT_PROFILE):
+    """Ways, nodes, barriers (and traffic control) and turn restrictions of an OSM file."""
     _progress("Reading OSM ways and nodes")
     ways, ids, lons, lats = E.read_osm(osm_file, log=_msg)
     if not ways or not len(ids):
         raise arcpy.ExecuteError("No routable roads found in " + osm_file)
-    _progress("Reading barriers and turn restrictions")
-    barriers, restrictions = E.read_extras(osm_file, ways, log=_msg)
+    _progress("Reading barriers, traffic signals, crossings and turn restrictions")
+    barriers, restrictions = E.read_extras(osm_file, ways, log=_msg, profile=profile, nodes=(ids, lons, lats))
     return ways, ids, lons, lats, barriers, restrictions
 
 
@@ -282,7 +285,7 @@ def import_osm(osm_file, gdb, fds_name=DEFAULT_FDS, roads_name=DEFAULT_ROADS,
     Returns the path of the roads feature class.
     """
     t0 = time.time()
-    ways, ids, lons, lats, barriers, restrictions = _read_all(osm_file)
+    ways, ids, lons, lats, barriers, restrictions = _read_all(osm_file, speed_profile)
 
     if spatial_ref is None or not spatial_ref.name or spatial_ref.name == "Unknown":
         lon_c, lat_c = float(np.median(lons)), float(np.median(lats))
@@ -514,7 +517,7 @@ def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAUL
             raise arcpy.ExecuteError("%s was not created by OSM2Network (missing fields: %s)"
                                      % (roads, ", ".join(missing)))
 
-        ways, ids, lons, lats, barriers, restrictions = _read_all(osm_file)
+        ways, ids, lons, lats, barriers, restrictions = _read_all(osm_file, speed_profile)
         b_fc, t_fc = extra_names(roads)
         has_extras = arcpy.Exists(b_fc) and arcpy.Exists(t_fc)
         tmp_fc, edge_list = _write_edges_wgs84(ways, ids, lons, lats, keep_connected,

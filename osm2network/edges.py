@@ -35,10 +35,18 @@ FIELDS = [
     ("car_min", "DOUBLE", None, "Car time (min)"),
     ("walk_min", "DOUBLE", None, "Walk time (min)"),
     ("bike_min", "DOUBLE", None, "Bike time (min)"),
+    ("roundabout", "SHORT", None, "Roundabout"),
+    ("unpaved", "SHORT", None, "Unpaved"),
+    ("toll", "SHORT", None, "Toll road"),
+    ("name_ar", "TEXT", 255, "Name (Arabic)"),
+    ("name_en", "TEXT", 255, "Name (English)"),
+    ("lang_ar", "TEXT", 8, "Language of name_ar"),
+    ("lang_en", "TEXT", 8, "Language of name_en"),
 ]
 FIELD_NAMES = [f[0] for f in FIELDS]
 # fields added after v0.1.0; Update OSM Network Dataset works without them
-NEWER_FIELDS = ("car_prv", "foot_prv", "bike_prv")
+NEWER_FIELDS = ("car_prv", "foot_prv", "bike_prv", "roundabout", "unpaved", "toll",
+                "name_ar", "name_en", "lang_ar", "lang_en")
 
 
 class Edge(object):
@@ -161,15 +169,19 @@ def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_le
         return
     def minutes(kph):
         return round(length / 1000.0 / kph * 60.0, 6)
+    car_min = minutes(car_kph) if car and car_kph else None
+    name_ar, name_en = rules.names(tags)
     values = (
         float(wid), tags.get("highway"), tags.get("name"), tags.get("ref"), ow, bow, ms,
         float(car_kph) if car else None,
         int(bool(car)), int(bool(foot)), int(bool(bike)),
         int(bool(prv[0])), int(bool(prv[1])), int(bool(prv[2])),
         round(length, 3),
-        minutes(car_kph) if car and car_kph else None,
+        car_min,
         minutes(rules.WALK_SPEED) if foot else None,
         minutes(bike) if bike else None,
+        int(rules.is_roundabout(tags)), int(bool(rules.unpaved(tags))), int(rules.is_toll(tags)),
+        name_ar, name_en, "ar" if name_ar else None, "en" if name_en else None,
     )
     yield Edge(list(seg), values, (seg_ids[0], seg_ids[-1]))
 
@@ -320,7 +332,13 @@ BARRIER_FIELDS = [
     ("car_ok", "SHORT", None, "Car may pass"),
     ("foot_ok", "SHORT", None, "Walking may pass"),
     ("bike_ok", "SHORT", None, "Cycling may pass"),
+    ("control", "TEXT", 32, "Traffic control (signals, stop, give way, crossing)"),
+    ("car_prv", "SHORT", None, "Private for cars (avoided)"),
+    ("foot_prv", "SHORT", None, "Private for walking (avoided)"),
+    ("bike_prv", "SHORT", None, "Private for cycling (avoided)"),
+    ("delay_s", "DOUBLE", None, "Car delay (s)"),
 ]
+NEWER_BARRIER_FIELDS = ("control", "car_prv", "foot_prv", "bike_prv", "delay_s")
 TURN_FIELDS = [
     ("osm_id", "DOUBLE", None, "OSM relation id"),
     ("restriction", "TEXT", 32, "OSM restriction"),
@@ -336,6 +354,95 @@ class Barrier(object):
         self.node, self.lon, self.lat, self.values = node, lon, lat, values
 
 
+def _barrier(nid, lon, lat, tags, profile, kind=None):
+    (car, foot, bike), prv = rules.barrier_access(tags)
+    delay = rules.node_delays(tags, profile)
+    control = kind or rules.control(tags)
+    if kind:
+        delay = float(rules.NODE_DELAYS[profile][kind])
+    values = (float(nid), tags.get("barrier"), tags.get("access"), int(car), int(foot), int(bike), control,
+              int(prv[0]), int(prv[1]), int(prv[2]), float(delay))
+    return Barrier(nid, lon, lat, values)
+
+
+_SIGNALS = ("traffic_signals", "inferred_signals")
+
+
+def _signal_nodes(barriers):
+    i = [f[0] for f in BARRIER_FIELDS].index("control")
+    return [b for b in barriers if b.values[i] in _SIGNALS]
+
+
+def _near(points, radius_m):
+    """Map each point index to the indexes of other points within radius_m (grid lookup)."""
+    cell = radius_m / 111000.0
+    grid = {}
+    for k, (lon, lat) in enumerate(points):
+        grid.setdefault((int(lon // cell), int(lat // cell)), []).append(k)
+    out = {}
+    for k, (lon, lat) in enumerate(points):
+        cx, cy = int(lon // cell), int(lat // cell)
+        out[k] = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in grid.get((cx + dx, cy + dy), ())
+                  if j != k and haversine(lon, lat, *points[j]) <= radius_m]
+    return out
+
+
+def _halve_clustered_signals(barriers):
+    """A divided-road junction has 2-4 signal nodes; a route passes about two. Halve their delays."""
+    sig = _signal_nodes(barriers)
+    near = _near([(b.lon, b.lat) for b in sig], rules.SIGNAL_CLUSTER_M)
+    d_i = [f[0] for f in BARRIER_FIELDS].index("delay_s")
+    for k, b in enumerate(sig):
+        if near[k]:
+            v = list(b.values)
+            v[d_i] = v[d_i] / 2.0
+            b.values = tuple(v)
+
+
+def infer_signals(ways, nodes, barriers, profile=rules.DEFAULT_PROFILE):
+    """Barrier objects for untagged signals where major roads cross.
+
+    A node gets an inferred signal when ways of the SIGNAL_CLASSES meet there
+    with at least three major road arms from at least two roads (different
+    names, or four arms when unnamed), no roundabout, and no tagged signal,
+    stop or give-way within SIGNAL_CLUSTER_M metres.
+    """
+    ids, lons, lats = nodes
+    arms, names = {}, {}
+    roundabout = set()
+    for _, tags, refs in ways:
+        hw = tags.get("highway")
+        major = hw in rules.SIGNAL_CLASSES
+        last = len(refs) - 1
+        for i, r in enumerate(refs):
+            if rules.is_roundabout(tags):
+                roundabout.add(r)
+            if major:
+                arms[r] = arms.get(r, 0) + (1 if i in (0, last) else 2)
+                names.setdefault(r, set()).add(tags.get("name") or tags.get("ref") or "")
+    controlled = [(b.lon, b.lat) for b in barriers
+                  if b.values[6] in ("traffic_signals", "stop", "give_way", "crossing_signals")]
+    pos = {int(n): k for k, n in enumerate(ids)}
+    cands = []
+    for r, n_arms in arms.items():
+        if n_arms < 3 or r in roundabout or r not in pos:
+            continue
+        nm = names[r]
+        named = {x for x in nm if x}
+        if not (len(named) >= 2 or (n_arms >= 4 and len(nm) >= 1 and len(named) < 2 and "" in nm)):
+            continue
+        cands.append(r)
+    pts = [(float(lons[pos[r]]), float(lats[pos[r]])) for r in cands]
+    near = _near(pts + controlled, rules.SIGNAL_CLUSTER_M)
+    tagged = set(b.node for b in barriers)
+    out = []
+    for k, r in enumerate(cands):
+        if r in tagged or any(j >= len(pts) for j in near[k]):
+            continue
+        out.append(_barrier(r, pts[k][0], pts[k][1], {}, profile, kind="inferred_signals"))
+    return out
+
+
 class Turn(object):
     """A two-edge turn: coords run from a vertex on the first edge, through the junction, to the second."""
     __slots__ = ("coords", "values")
@@ -344,13 +451,15 @@ class Turn(object):
         self.coords, self.values = coords, values
 
 
-def read_extras(path, ways, log=print):
-    """Read the barriers on routable ways and the turn restrictions between them.
+def read_extras(path, ways, log=print, profile=rules.DEFAULT_PROFILE, nodes=None):
+    """Read the barriers and traffic control nodes on routable ways and the turn restrictions between them.
 
-    Returns (barriers, restrictions): a list of Barrier and a list of
-    (relation_id, tags, from_way, via_node, to_way) for restrictions with a
-    via node whose ways are routable. Restrictions with a via way are counted
-    and left out.
+    Returns (barriers, restrictions): a list of Barrier (barriers, signals,
+    stop and give-way signs, crossings, and with the profile's infer_signals
+    the inferred signals where major roads cross; ``nodes`` = (ids, lons, lats)
+    is needed for those) and a list of (relation_id, tags, from_way, via_node,
+    to_way) for restrictions with a via node whose ways are routable.
+    Restrictions with a via way are counted and left out.
     """
     rd = _reader(path)
     on_ways = {r for _, _, refs in ways for r in refs}
@@ -359,11 +468,17 @@ def read_extras(path, ways, log=print):
     for nid, lon, lat, tags in rd.read_tagged_nodes(path, rules.is_barrier):
         if nid not in on_ways:
             continue
-        car, foot, bike = rules.barrier_modes(tags)
-        values = (float(nid), tags.get("barrier"), tags.get("access"), int(car), int(foot), int(bike))
-        barriers.append(Barrier(nid, lon, lat, values))
-    blocking = sum(1 for b in barriers if not all(b.values[3:]))
-    log("barriers: %d on roads, %d closed to at least one mode" % (len(barriers), blocking))
+        barriers.append(_barrier(nid, lon, lat, tags, profile))
+    if nodes is not None and (rules.NODE_DELAYS.get(profile) or {}).get("infer_signals"):
+        inferred = infer_signals(ways, nodes, barriers, profile)
+        barriers.extend(inferred)
+        log("traffic signals inferred where major roads cross: %d" % len(inferred))
+    _halve_clustered_signals(barriers)
+    bidx = {n: k for k, (n, _, _, _) in enumerate(BARRIER_FIELDS)}
+    blocking = sum(1 for b in barriers if not all(b.values[bidx[f]] for f in ("car_ok", "foot_ok", "bike_ok")))
+    controls = sum(1 for b in barriers if b.values[bidx["control"]])
+    log("barriers and traffic control: %d nodes on roads, %d closed to at least one mode, %d with traffic control"
+        % (len(barriers), blocking, controls))
 
     restrictions, via_way, other = [], 0, 0
     for rid, tags, members in rd.read_relations(path, rules.is_restriction):

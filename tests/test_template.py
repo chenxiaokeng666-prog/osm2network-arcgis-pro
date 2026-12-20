@@ -40,6 +40,13 @@ def test_costs_and_restrictions(built):
         assert attrs[cost].findtext("Units") == "Minutes"
     for r in T.RESTR:
         assert attrs[r[0]].findtext("UsageType") == "esriNAUTRestriction"
+    # Pro: a time-based impedance must be the travel mode's time attribute (ERROR 030168)
+    driving = json.loads(T.MODES[0])
+    assert driving["impedanceAttributeName"] == driving["timeAttributeName"] == "DriveTime"
+    assert [json.loads(m)["useHierarchy"] for m in T.MODES] == [True, False, False, True]
+    for mode in map(json.loads, T.MODES):
+        imp, time = mode["impedanceAttributeName"], mode["timeAttributeName"]
+        assert imp == time or attrs[imp].findtext("Units") not in ("Seconds", "Minutes", "Hours", "Days")
     ids = [int(e.findtext("ID")) for e in attrs.values()]
     assert len(ids) == len(set(ids))
 
@@ -100,8 +107,9 @@ def test_directions_are_configured(built):
     assert nd.findtext("TimeAttributeName") == "DriveTime"
     assert nd.findtext("RoadClassAttributeName") == "RoadClass"
     fields = built.find("EdgeFeatureSources/EdgeFeatureSource/NetworkSourceDirections/StreetNameFields")
-    assert [f.findtext("FullNameFieldName") for f in fields] == ["name", "ref"]
-    assert [f.findtext("Priority") for f in fields] == ["1", "2"]
+    assert [f.findtext("FullNameFieldName") for f in fields] == ["name_ar", "name_en", "ref"]
+    assert [f.findtext("Priority") for f in fields] == ["1", "2", "3"]
+    assert [f.findtext("LanguageFieldName") for f in fields] == ["lang_ar", "lang_en", ""]
 
 
 def test_road_class_and_hierarchy(built):
@@ -114,17 +122,18 @@ def test_road_class_and_hierarchy(built):
     assert built.find("TimeZoneAttributeName") is None
 
 
-def _run_prelogic(prelogic, func, value):
+def _run_prelogic(prelogic, func, *values):
     scope = {}
     exec(prelogic, scope)
-    return scope[func](value)
+    return scope[func](*values)
 
 
 @pytest.mark.parametrize("highway,road_class,level", [
     ("motorway", 2, 1), ("trunk_link", 3, 1), ("primary", 6, 2), ("secondary_link", 3, 2),
     ("residential", 1, 3), ("footway", 1, 3), (None, 1, 3)])
 def test_road_class_and_level_expressions(highway, road_class, level):
-    assert _run_prelogic(T.ROAD_CLASS_PRELOGIC, "road_class", highway) == road_class
+    assert _run_prelogic(T.ROAD_CLASS_PRELOGIC, "road_class", highway, 0) == road_class
+    assert _run_prelogic(T.ROAD_CLASS_PRELOGIC, "road_class", highway, 1) == 5  # roundabout
     assert _run_prelogic(T.HIERARCHY_PRELOGIC, "level", highway) == level
 
 
@@ -156,6 +165,10 @@ def test_barrier_and_turn_sources_get_restrictions():
         ("Roads_Barriers", "Driving: Not Allowed"): "!car_ok! != 1",
         ("Roads_Barriers", "Walking: Not Allowed"): "!foot_ok! != 1",
         ("Roads_Barriers", "Cycling: Not Allowed"): "!bike_ok! != 1",
+        ("Roads_Barriers", "Driving: Avoid Private Roads"): "v(!car_prv!) == 1",
+        ("Roads_Barriers", "Walking: Avoid Private Roads"): "v(!foot_prv!) == 1",
+        ("Roads_Barriers", "Cycling: Avoid Private Roads"): "v(!bike_prv!) == 1",
+        ("Roads_Barriers", "DriveTime"): "v(!delay_s!) / 60.0",
         ("Roads_Turns", "Driving: Not Allowed"): "!car_r! == 1",
         ("Roads_Turns", "Cycling: Not Allowed"): "!bike_r! == 1",
     }
@@ -244,3 +257,15 @@ def test_traffic_slice_fields():
     assert len(T.traffic_slice_fields()) == 24
     assert T.traffic_slice_fields()[-1] == "SpeedFactor_2300"
     assert T.traffic_slice_fields(5)[-1] == "SpeedFactor_2355"
+
+
+def test_traffic_times_include_junction_delays():
+    with open(BASE, encoding="utf-8-sig") as f:
+        root = ET.fromstring(T.build(f.read(), "Roads", traffic=True, junction_source="Roads_Barriers"))
+    got = {a.findtext("NetworkAttributeName") for a in root.iter("NetworkAssignment")
+           if a.findtext("NetworkSourceName") == "Roads_Barriers"
+           and a.findtext("NetworkEvaluatorCLSID") == T.FS}
+    assert {"DriveTime", "TravelTime", *T.TRAFFIC_FALLBACKS} <= got
+    modes = [json.loads(p.findtext("Value")) for p in root.iter("PropertySetProperty")
+             if (p.findtext("Key") or "").startswith("TravelMode") and p.findtext("Key") != "TravelModeCount"]
+    assert {m["name"]: m["useHierarchy"] for m in modes}["Driving"] is True

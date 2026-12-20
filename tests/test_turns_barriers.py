@@ -33,6 +33,18 @@ def test_barrier_modes(tags, expected):
 
 
 @pytest.mark.parametrize("tags,expected", [
+    ({"barrier": "gate", "access": "private"}, ((True, True, True), (True, True, True))),
+    ({"barrier": "gate", "access": "private", "locked": "yes"}, ((False, False, False), (False, False, False))),
+    ({"barrier": "gate", "motor_vehicle": "destination"}, ((True, True, True), (True, False, False))),
+    ({"barrier": "bollard", "access": "private"}, ((False, True, True), (False, True, True))),
+    ({"barrier": "gate"}, ((True, True, True), (False, False, False))),
+    ({"highway": "traffic_signals"}, ((True, True, True), (False, False, False))),
+])
+def test_private_gates_are_avoided_not_closed(tags, expected):
+    assert rules.barrier_access(tags) == expected
+
+
+@pytest.mark.parametrize("tags,expected", [
     ({"type": "restriction", "restriction": "no_left_turn"}, ("no", True, True)),
     ({"type": "restriction", "restriction": "only_straight_on", "except": "bicycle"}, ("only", True, False)),
     ({"type": "restriction", "restriction:bicycle": "no_right_turn"}, ("no", False, True)),
@@ -67,7 +79,7 @@ def test_only_barriers_on_roads(built):
     _, barriers, _, _ = built
     assert sorted(b.node for b in barriers) == [7, 9, 11]  # node 13 is on no road
     gate = next(b for b in barriers if b.node == 9)
-    assert gate.values[3:] == (0, 0, 0)
+    assert gate.values[3:6] == (0, 0, 0)  # locked
 
 
 def test_edges_end_at_barriers(built):
@@ -130,7 +142,7 @@ def test_closed_barrier_cuts_the_mode(built):
                                     log=lambda *_: None, barriers=barriers)
     car = {e.ends: e.values[E.FIELD_NAMES.index("car_ok")] for e in out}
     foot = {e.ends: e.values[E.FIELD_NAMES.index("foot_ok")] for e in out}
-    # behind the private gate (node 9) nothing is reachable, for any mode
+    # behind the locked gate (node 9) nothing is reachable, for any mode
     assert car[(9, 10)] == 0 and foot[(9, 10)] == 0
     # behind the bollard (node 7) cars are cut off, walking is not
     assert car[(7, 8)] == 0 and foot[(7, 8)] == 1
@@ -144,7 +156,7 @@ def test_pbf_reader_matches_osmium_for_tagged_nodes():
     for n in osmium.FileProcessor(AMS).with_filter(osmium.filter.KeyFilter("barrier")):
         if n.is_node():
             theirs[n.id] = dict(n.tags)
-    ours = {i: t for i, _, _, t in pbf.read_tagged_nodes(AMS, rules.is_barrier)}
+    ours = {i: t for i, _, _, t in pbf.read_tagged_nodes(AMS, rules.is_barrier) if "barrier" in t}
     assert ours == theirs and len(ours) > 500
 
 

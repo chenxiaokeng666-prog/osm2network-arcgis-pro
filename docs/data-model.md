@@ -34,6 +34,11 @@ Names in *italics* below are tool defaults; you can change the feature dataset a
 | `car_prv`, `foot_prv`, `bike_prv` | Short | 1 if the edge is private for that mode (`private`, `destination`, `delivery`, `customers`, `permit`, `residents`): usable, but avoided |
 | `length_m` | Double | Geodesic length in metres |
 | `car_min`, `walk_min`, `bike_min` | Double | Travel time in minutes; empty when the mode is not allowed |
+| `roundabout` | Short | 1 on `junction=roundabout` (road class 5 in directions) |
+| `unpaved` | Short | 1 when `surface` is in the unpaved group of the [OSM wiki Key:surface](https://wiki.openstreetmap.org/wiki/Key:surface) or `tracktype` is grade2-grade5. Car speed is capped by surface and tracktype as in the [OSRM car profile](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/car.lua) (`surface_speeds`, `tracktype_speeds`: gravel 40 km/h, earth 20, sand 20, mud 10, grade3 30, ...) |
+| `toll` | Short | 1 on `toll=yes` |
+| `name_ar`, `name_en` | Text | Street names for directions: `name:ar` / `name:en`, each falling back to `name` |
+| `lang_ar`, `lang_en` | Text | `ar` and `en`, the language of those names for directions |
 
 Every way is split at each node it shares with another way, so streets connect only where they
 really meet (the network uses end-point connectivity). Bridges and tunnels therefore do not
@@ -102,7 +107,7 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | Attribute | Kind | Units | Source |
 |---|---|---|---|
 | `Length` | Cost | Meters | shape length (from Pro's default template) |
-| `DriveTime` | Cost | Minutes | `car_min`; turns: Turn Category evaluator (see below) |
+| `DriveTime` | Cost | Minutes | `car_min`; junctions: `delay_s` of signals, stop signs, crossings and gates; turns: Turn Category evaluator (see below) |
 | `WalkTime` | Cost | Minutes | `walk_min` |
 | `BikeTime` | Cost | Minutes | `bike_min` |
 | `Driving: Oneway` | Restriction | | `oneway` |
@@ -113,7 +118,10 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | `Driving: Avoid Private Roads` | Restriction (avoid high, ×5) | | `car_prv` |
 | `Walking: Avoid Private Roads` | Restriction (avoid high, ×5) | | `foot_prv` |
 | `Cycling: Avoid Private Roads` | Restriction (avoid high, ×5) | | `bike_prv` |
-| `RoadClass` | Descriptor | | `highway`: 2 motorway/trunk, 3 links, 6 primary/secondary, 1 other (used by directions) |
+| `Driving: Avoid Unpaved Roads` | Restriction (avoid high, ×5) | | `unpaved` |
+| `Driving: Avoid Toll Roads` | Restriction (avoid medium, ×2) | | `toll`; in no travel mode by default, add it to a custom one |
+| `Walking: Avoid Stairways` | Restriction (avoid high, ×5) | | `highway=steps` |
+| `RoadClass` | Descriptor | | `highway`: 5 roundabout, 2 motorway/trunk, 3 links, 6 primary/secondary, 1 other (used by directions) |
 | `Hierarchy` | Hierarchy | | `highway`: 1 motorway/trunk, 2 primary/secondary, 3 other (links take their road's level) |
 | `TimeZoneID` | Descriptor | | constant 1, the row of the `TimeZones` table (only when a time zone is set) |
 
@@ -126,29 +134,40 @@ way to turn left on Saudi divided roads.
 This keeps driving routes off zig-zag paths through residential grids and makes times more
 realistic. Walking, cycling and Driving Distance have no turn delays.
 
-Directions read street names from `name`, then `ref`. The **Time Zone** parameter writes a
+Directions read street names from `name_ar` (Arabic), then `name_en` (English), then `ref`;
+each name carries its language, so directions in Arabic or English pick the matching name. The **Time Zone** parameter writes a
 one-row `TimeZones` table (field `MSTIMEZONE`, a Windows time zone name such as
 `Arab Standard Time`) at the root of the geodatabase; all networks in one geodatabase share it.
 The travel modes do not use the hierarchy, so routes stay exact; it is there for clients and
 services that ask for it.
 
-| Travel mode | Type | Impedance | Restrictions | U-turns |
-|---|---|---|---|---|
-| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed, Driving: Avoid Private Roads | at dead ends and intersections |
-| Driving Distance | Automobile | Length (time: DriveTime) | as Driving | at dead ends and intersections |
-| Walking | Walk | WalkTime | Walking: Not Allowed, Walking: Avoid Private Roads | allowed |
-| Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed, Cycling: Avoid Private Roads | at dead ends and intersections |
+| Travel mode | Type | Impedance | Restrictions | U-turns | Hierarchy |
+|---|---|---|---|---|---|
+| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed, Driving: Avoid Private Roads, Driving: Avoid Unpaved Roads | at dead ends and intersections | yes |
+| Driving Distance | Automobile | Length (time: DriveTime) | as Driving | at dead ends and intersections | yes |
+| Walking | Walk | WalkTime | Walking: Not Allowed, Walking: Avoid Private Roads, Walking: Avoid Stairways | allowed | no |
+| Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed, Cycling: Avoid Private Roads | at dead ends and intersections | no |
 
-## Barriers
+Driving modes use the hierarchy and walking does not, as in Esri's travel modes ("Driving travel
+modes use hierarchy, but walking modes don't", [ArcGIS Pro: Travel modes](https://pro.arcgis.com/en/pro-app/latest/help/analysis/networks/travel-modes.htm)),
+so through routes keep to main roads. Avoid usage values follow Esri's scale (avoid high 5,
+avoid medium 2).
 
-OSM nodes tagged `barrier=*` that lie on a road become points in `Roads_Barriers`, and the roads
-are split there so each barrier sits on an edge end. The `Not Allowed` restriction of a mode
-stops at a barrier whose `*_ok` field is 0.
+## Barriers and traffic control
+
+OSM nodes on a road tagged `barrier=*`, or `highway=traffic_signals|stop|give_way|crossing`,
+become points in `Roads_Barriers`, and the roads are split there so each point sits on an edge
+end. The `Not Allowed` restriction of a mode stops at a point whose `*_ok` field is 0, the
+`Avoid Private Roads` restrictions avoid one whose `*_prv` field is 1, and `delay_s`
+adds to DriveTime when a car passes it.
 
 | Field | Meaning |
 |---|---|
 | `osm_id`, `barrier`, `osm_access` | OSM node id and tags (`osm_access` is the `access` tag; networks made by 0.1.x call this field `access`, which Oracle does not allow) |
 | `car_ok`, `foot_ok`, `bike_ok` | 1 when the mode may pass |
+| `control` | `traffic_signals`, `inferred_signals`, `stop`, `give_way`, `crossing`, `crossing_signals`, or empty |
+| `car_prv`, `foot_prv`, `bike_prv` | 1 at a private gate: passable, but avoided |
+| `delay_s` | Car delay in seconds |
 
 | Barrier | Car | Walk | Bicycle |
 |---|---|---|---|
@@ -157,14 +176,47 @@ stops at a barrier whose `*_ok` field is 0.
 | `stile`, `turnstile`, `full-height_turnstile`, `kissing_gate` | no | yes | no |
 | `fence`, `wall`, `debris`, `yes` | no | no | no |
 
-Node tags override the table: `access=no|private|...` or `locked=yes` closes the barrier to all
-modes (a gated compound), `access=yes` opens it, and `motor_vehicle`/`motorcar`/`vehicle`, `foot`
+Node tags override the table: `access=no` or `locked=yes` closes the barrier to all modes,
+`access=private|destination|...` keeps it open but avoided (a gated compound, so addresses
+inside can be reached), `access=yes` opens it, and `motor_vehicle`/`motorcar`/`vehicle`, `foot`
 and `bicycle` set each mode. A `kerb=lowered|flush|no` and a `bollard=rising` let every mode
 through.
 
 A barrier closed to a mode also cuts that mode's network when **Keep connected** is on, so the
 roads behind a locked gate are closed to that mode instead of becoming an unreachable island.
-Gates have no time delay yet.
+
+**Delays** (seconds) come with the **Car Speed Profile**:
+
+| Node | Generic | Saudi Arabia |
+|---|---|---|
+| `highway=traffic_signals` | 2 | 20 |
+| `highway=stop` | 2 | 2 |
+| `highway=give_way` | 1 | 1 |
+| `highway=crossing` (zebra, marked, uncontrolled) | 0 | 0 |
+| `crossing=traffic_signals` (pedestrian lights) | 2 | 20 |
+| gates (`gate`, `lift_gate`, `toll_booth`, `border_control`, ...) | 60 | 60 |
+
+Sources:
+
+- Generic is the OSRM car profile: traffic signals 2 s, stop 2 s, give way 1 s
+  ([profiles/lib/obstacles.lua](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/lib/obstacles.lua)),
+  gates 60 s (`barrier_penalties` in
+  [profiles/car.lua](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/car.lua)),
+  nothing at an unsignalised crossing.
+- A signalised pedestrian crossing is delayed like a traffic signal, as in BRouter's car profile
+  ([OSM wiki: Tag:crossing=traffic_signals](https://wiki.openstreetmap.org/wiki/Tag:crossing%3Dtraffic_signals)).
+- Saudi Arabia signals: 20 s, the level-of-service B/C boundary of HCM control delay at
+  signalised intersections ([FHWA Traffic Signal Timing Manual, Table 3-3](https://ops.fhwa.dot.gov/publications/fhwahop08024/chapter3.htm)).
+
+A divided road has several signal nodes at one junction, of which a route passes about two,
+while HCM control delay is per intersection. So signal nodes within 32 m of another signal node
+(Valhalla's `kMaxInternalLength`, the longest internal intersection edge,
+[baldr/graphconstants.h](https://github.com/valhalla/valhalla/blob/master/valhalla/baldr/graphconstants.h))
+get half the delay each. Signal delays apply to cars only.
+
+The code can also infer signals where trunk, primary or secondary roads cross with no control
+tagged (`inferred_signals`), but it is off in every profile: no routing engine documents this,
+so it stays off until the OD benchmark shows that it improves travel times.
 
 ## Turn restrictions
 
@@ -185,7 +237,8 @@ Left out, and counted in the tool messages: restrictions with a via way, restric
 
 ## Not included (yet)
 
-- Turn restrictions with a via way, conditional restrictions and traffic signal delays.
+- Turn restrictions with a via way and conditional restrictions. Signal delays do not depend on
+  the direction of travel (`traffic_signals:direction`).
 - Historical or live traffic.
 - Elevation (z-levels) and `layer` handling; connectivity comes only from shared OSM nodes.
 - Vehicle dimension or weight limits (`maxheight`, `maxweight`, ...).

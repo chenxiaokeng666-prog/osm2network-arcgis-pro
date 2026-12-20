@@ -22,11 +22,14 @@ CONST = "{318C4B91-F5D2-467A-996C-0AB51B0D8FF2}"  # Constant evaluator
 PRELOGIC = "def v(x):\n    return x if x is not None else 0.0"
 
 COSTS = [("DriveTime", "!car_min!"), ("WalkTime", "!walk_min!"), ("BikeTime", "!bike_min!")]
+# cost -> expression on the barrier / traffic control points (junction source), seconds -> minutes
+JUNCTION_COSTS = {"DriveTime": "v(!delay_s!) / 60.0"}
 # name -> (expression along digitized, expression against digitized[, restriction usage])
 # Usage -1 prohibits; a positive value avoids, multiplying the cost (Esri scale:
 # 5 avoid high, 2 avoid medium, 1.3 avoid low).
 PROHIBITED = -1
 AVOID_HIGH = 5
+AVOID_MEDIUM = 2
 RESTR = [
     ("Driving: Oneway", "!oneway! == 'TF'", "!oneway! == 'FT'"),
     ("Driving: Not Allowed", "!car_ok! != 1", "!car_ok! != 1"),
@@ -38,6 +41,10 @@ RESTR = [
     ("Driving: Avoid Private Roads", "!car_prv! == 1", "!car_prv! == 1", AVOID_HIGH),
     ("Walking: Avoid Private Roads", "!foot_prv! == 1", "!foot_prv! == 1", AVOID_HIGH),
     ("Cycling: Avoid Private Roads", "!bike_prv! == 1", "!bike_prv! == 1", AVOID_HIGH),
+    ("Driving: Avoid Unpaved Roads", "!unpaved! == 1", "!unpaved! == 1", AVOID_HIGH),
+    # not in the default travel modes; turn it on in a custom travel mode
+    ("Driving: Avoid Toll Roads", "!toll! == 1", "!toll! == 1", AVOID_MEDIUM),
+    ("Walking: Avoid Stairways", "!highway! == 'steps'", "!highway! == 'steps'", AVOID_HIGH),
 ]
 
 
@@ -87,8 +94,10 @@ def source_assign(name, direction, expr, prelogic="", source="roads"):
 # OSM highway value -> Esri road class used by directions
 # (1 local, 2 highway, 3 ramp, 4 ferry, 5 roundabout, 6 major road)
 ROAD_CLASS_PRELOGIC = (
-    "def road_class(h):\n"
+    "def road_class(h, r):\n"
     "    h = h or ''\n"
+    "    if r == 1:\n"
+    "        return 5\n"
     "    if h in ('motorway', 'trunk'):\n"
     "        return 2\n"
     "    if h.endswith('_link'):\n"
@@ -134,6 +143,9 @@ TURN_DELAYS = [
     ("Left", "Local", "Local", "Any", 7), ("Left", "Local", "Secondary", "Any", 12),
     ("Left", "Secondary", "Local", "Any", 7), ("Left", "Secondary", "Secondary", "Any", 7),
 ]
+
+
+TURN_DELAY_ATTRIBUTES = {"DriveTime": TURN_DELAYS}
 
 
 def _turn_delay_category(angle, frm, to, cross, seconds):
@@ -188,19 +200,25 @@ def network_directions():
             "</NetworkDirections>" % (DIRECTIONS_LENGTH, DIRECTIONS_TIME))
 
 
-def street_name_fields(field, priority):
+def street_name_fields(field, priority, language_field=None):
+    lang = "<LanguageFieldName>%s</LanguageFieldName>" % language_field if language_field else "<LanguageFieldName/>"
     return ("<StreetNameFields xsi:type='typens:StreetNameFields'>"
             "<PrefixDirectionFieldName/><PrefixTypeFieldName/><StreetNameFieldName>%s</StreetNameFieldName>"
             "<SuffixDirectionsFieldName/><SuffixTypeFieldName/><Priority>%d</Priority>"
-            "<HighwayDirectionFieldName/><LanguageFieldName/><FullNameFieldName>%s</FullNameFieldName>"
-            "</StreetNameFields>" % (field, priority, field))
+            "<HighwayDirectionFieldName/>%s<FullNameFieldName>%s</FullNameFieldName>"
+            "</StreetNameFields>" % (field, priority, lang, field))
+
+
+# street names for directions: Arabic first, then English (each with a language
+# field so directions in that language pick it), then the road number
+STREET_NAMES = [("name_ar", "lang_ar"), ("name_en", "lang_en"), ("ref", None)]
 
 
 def source_directions():
     return ("<NetworkSourceDirections xsi:type='typens:NetworkSourceDirections'><AdminAreaFieldName/>"
             "<Shields xsi:nil='true'/><StreetNameFields xsi:type='typens:ArrayOfStreetNameFields'>%s%s"
             "</StreetNameFields></NetworkSourceDirections>"
-            % (street_name_fields("name", 1), street_name_fields("ref", 2)))
+            % ("".join(street_name_fields(f, k + 1, lang) for k, (f, lang) in enumerate(STREET_NAMES)), ""))
 
 
 # Historical traffic (see traffic.py): a time-aware TravelTime cost read from typical daily profiles
@@ -252,44 +270,52 @@ def traffic_assign(direction, source, time_neutral="DriveTime"):
                     prop("TimeNeutralAttributeName", "xs:string", time_neutral))))
 
 
-def travel_mode(name, ttype, imp, restrictions, uturn, time_attr=None):
+def travel_mode(name, ttype, imp, restrictions, uturn, time_attr=None, hierarchy=False):
     params = [{"attributeName": r[0], "parameterName": "Restriction Usage", "value": restriction_usage(r)} for r in RESTR]
     return json.dumps({"name": name, "type": ttype, "description": "OpenStreetMap %s" % name.lower(),
                        "impedanceAttributeName": imp, "timeAttributeName": time_attr or imp,
                        "distanceAttributeName": "Length",
                        "restrictionAttributeNames": restrictions, "attributeParameterValues": params,
-                       "useHierarchy": False, "uturnAtJunctions": uturn,
+                       "useHierarchy": hierarchy, "uturnAtJunctions": uturn,
                        "simplificationTolerance": None, "simplificationToleranceUnits": "esriMeters"},
                       separators=(",", ":"))
 
 
-DRIVING_RESTR = ["Driving: Oneway", "Driving: Not Allowed", "Driving: Avoid Private Roads"]
+DRIVING_RESTR = ["Driving: Oneway", "Driving: Not Allowed", "Driving: Avoid Private Roads",
+                 "Driving: Avoid Unpaved Roads"]
 
 
 def travel_modes(traffic=False):
     """Travel modes; with traffic, Driving uses the time-aware TravelTime cost."""
     drive = TRAFFIC_ATTRIBUTE if traffic else "DriveTime"
-    return [travel_mode("Driving", "AUTOMOBILE", drive, DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections")] + MODES[1:-1] + [
+    return [travel_mode("Driving", "AUTOMOBILE", drive, DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections",
+                        hierarchy=True)] + MODES[1:-1] + [
         travel_mode("Driving Distance", "AUTOMOBILE", "Length", DRIVING_RESTR,
-                    "esriNFSBAtDeadEndsAndIntersections", time_attr=drive)]
+                    "esriNFSBAtDeadEndsAndIntersections", time_attr=drive, hierarchy=True)]
 
 
 MODES = [
-    travel_mode("Driving", "AUTOMOBILE", "DriveTime", DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections"),
-    travel_mode("Walking", "WALK", "WalkTime", ["Walking: Not Allowed", "Walking: Avoid Private Roads"],
+    # "Driving travel modes use hierarchy, but walking modes don't" (ArcGIS Pro, Travel modes):
+    # routes keep to main roads as a driver would
+    travel_mode("Driving", "AUTOMOBILE", "DriveTime", DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections",
+                hierarchy=True),
+    travel_mode("Walking", "WALK", "WalkTime",
+                ["Walking: Not Allowed", "Walking: Avoid Private Roads", "Walking: Avoid Stairways"],
                 "esriNFSBAllowBacktrack"),
     travel_mode("Cycling", "OTHER", "BikeTime",
                 ["Cycling: Oneway", "Cycling: Not Allowed", "Cycling: Avoid Private Roads"],
                 "esriNFSBAtDeadEndsAndIntersections"),
     # shortest path by car (Esri's standard "Driving Distance" mode)
     travel_mode("Driving Distance", "AUTOMOBILE", "Length", DRIVING_RESTR,
-                "esriNFSBAtDeadEndsAndIntersections", time_attr="DriveTime"),
+                "esriNFSBAtDeadEndsAndIntersections", time_attr="DriveTime", hierarchy=True),
 ]
 
 
 # restriction -> expression on the barrier points (junction source) and on the turn features
 JUNCTION_RESTR = {"Driving: Not Allowed": "!car_ok! != 1", "Walking: Not Allowed": "!foot_ok! != 1",
-                  "Cycling: Not Allowed": "!bike_ok! != 1"}
+                  "Cycling: Not Allowed": "!bike_ok! != 1",
+                  "Driving: Avoid Private Roads": "v(!car_prv!) == 1", "Walking: Avoid Private Roads": "v(!foot_prv!) == 1",
+                  "Cycling: Avoid Private Roads": "v(!bike_prv!) == 1"}
 TURN_RESTR = {"Driving: Not Allowed": "!car_r! == 1", "Cycling: Not Allowed": "!bike_r! == 1"}
 
 
@@ -320,12 +346,14 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
         attrs.append(attr(i, name, "Minutes", "esriNADTDouble", "esriNAUTCost", False))
         i += 1
         for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
-            if elem == "esriNETTurn" and turn_delays and name == TURN_DELAY_ATTRIBUTE:
-                assigns.append(turn_delay_assign(name))
+            if elem == "esriNETTurn" and turn_delays and name in TURN_DELAY_ATTRIBUTES:
+                assigns.append(turn_delay_assign(name, TURN_DELAY_ATTRIBUTES[name]))
             else:
                 assigns.append(default_assign(name, "xs:double", 0, elem))
         for d in ("esriNEDAlongDigitized", "esriNEDAgainstDigitized"):
             assigns.append(source_assign(name, d, "v(%s)" % field, PRELOGIC, source))
+        if junction_source and name in JUNCTION_COSTS:
+            assigns.append(source_assign(name, "esriNEDNone", JUNCTION_COSTS[name], PRELOGIC, junction_source))
     for r in RESTR:
         name, along, against = r[:3]
         attrs.append(attr(i, name, "Unknown", "esriNADTBoolean", "esriNAUTRestriction", True, restriction_usage(r)))
@@ -335,11 +363,11 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
         assigns.append(source_assign(name, "esriNEDAlongDigitized", along, source=source))
         assigns.append(source_assign(name, "esriNEDAgainstDigitized", against, source=source))
         if junction_source and name in JUNCTION_RESTR:
-            assigns.append(source_assign(name, "esriNEDNone", JUNCTION_RESTR[name], source=junction_source))
+            assigns.append(source_assign(name, "esriNEDNone", JUNCTION_RESTR[name], PRELOGIC, junction_source))
         if turn_source and name in TURN_RESTR:
             assigns.append(source_assign(name, "esriNEDNone", TURN_RESTR[name], source=turn_source))
     both = ("esriNEDAlongDigitized", "esriNEDAgainstDigitized")
-    extra = [("RoadClass", "road_class(!highway!)", ROAD_CLASS_PRELOGIC, "esriNAUTDescriptor", False),
+    extra = [("RoadClass", "road_class(!highway!, !roundabout!)", ROAD_CLASS_PRELOGIC, "esriNAUTDescriptor", False),
              ("Hierarchy", "level(!highway!)", HIERARCHY_PRELOGIC, "esriNAUTHierarchy", True)]
     for name, expr, prelogic, usage, by_default in extra:
         attrs.append(descriptor(i, name, usage, by_default))
@@ -364,6 +392,9 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
                 assigns.append(default_assign(name, "xs:double", 0, elem))
             for d in both_dirs:
                 assigns.append(source_assign(name, d, "v(!car_min!)", PRELOGIC, source))
+            if junction_source:
+                assigns.append(source_assign(name, "esriNEDNone", JUNCTION_COSTS["DriveTime"], PRELOGIC,
+                                             junction_source))
         attrs.append(attr(i, TRAFFIC_ATTRIBUTE, "Minutes", "esriNADTDouble", "esriNAUTCost", False, time_aware=True))
         i += 1
         for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
@@ -373,6 +404,10 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
                 assigns.append(default_assign(TRAFFIC_ATTRIBUTE, "xs:double", 0, elem))
         for d in both_dirs:
             assigns.append(traffic_assign(d, source))
+        # signal, stop and gate delays apply to the traffic time as to DriveTime
+        if junction_source:
+            assigns.append(source_assign(TRAFFIC_ATTRIBUTE, "esriNEDNone", JUNCTION_COSTS["DriveTime"], PRELOGIC,
+                                         junction_source))
     modes = travel_modes(traffic)
     tm = [prop("TravelModeCount", "xs:int", len(modes))]
     tm += [prop("TravelMode%d" % k, "xs:string", m) for k, m in enumerate(modes)]

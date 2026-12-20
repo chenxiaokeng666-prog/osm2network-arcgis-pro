@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Traffic control test data (see tests/test_traffic_control.py):
+     way 1 (primary "A Road") and way 2 (secondary "B Road") cross at node 10 without a signal;
+     way 3 (primary "C Road") and way 4 (primary "D Road") cross at node 20, which has a tagged
+     signal, and node 21, 20 m away on way 3, has a second one (one junction, two signal nodes);
+     node 30 on way 1 is a zebra crossing, node 31 a stop sign on way 5 (residential). -->
+<osm version="0.6">
+  <node id="11" lat="26.3000" lon="50.2000"/>
+  <node id="10" lat="26.3000" lon="50.2010"/>
+  <node id="30" lat="26.3000" lon="50.2015">
+    <tag k="highway" v="crossing"/><tag k="crossing" v="zebra"/>
+  </node>
+  <node id="12" lat="26.3000" lon="50.2020"/>
+  <node id="13" lat="26.2990" lon="50.2010"/>
+  <node id="14" lat="26.3010" lon="50.2010"/>
+  <node id="22" lat="26.3100" lon="50.2000"/>
+  <node id="20" lat="26.3100" lon="50.2010">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="21" lat="26.3100" lon="50.2012">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="23" lat="26.3100" lon="50.2030"/>
+  <node id="24" lat="26.3090" lon="50.2010"/>
+  <node id="25" lat="26.3110" lon="50.2010"/>
+  <node id="31" lat="26.3005" lon="50.2020">
+    <tag k="highway" v="stop"/>
+  </node>
+  <way id="1"><nd ref="11"/><nd ref="10"/><nd ref="30"/><nd ref="12"/>
+    <tag k="highway" v="primary"/><tag k="name" v="A Road"/></way>
+  <way id="2"><nd ref="13"/><nd ref="10"/><nd ref="14"/>
+    <tag k="highway" v="secondary"/><tag k="name" v="B Road"/></way>
+  <way id="3"><nd ref="22"/><nd ref="20"/><nd ref="21"/><nd ref="23"/>
+    <tag k="highway" v="primary"/><tag k="name" v="C Road"/></way>
+  <way id="4"><nd ref="24"/><nd ref="20"/><nd ref="25"/>
+    <tag k="highway" v="primary"/><tag k="name" v="D Road"/></way>
+  <way id="5"><nd ref="12"/><nd ref="31"/>
+    <tag k="highway" v="residential"/></way>
+</osm>
