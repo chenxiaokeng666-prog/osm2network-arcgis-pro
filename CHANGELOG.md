@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- The `README.md` Release badge now tracks the latest GitHub release automatically via shields.io instead of requiring manual updates.
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with
   `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
