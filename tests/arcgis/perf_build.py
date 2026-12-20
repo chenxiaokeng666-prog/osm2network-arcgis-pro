@@ -144,6 +144,15 @@ def main(osm_file, work, label, profile="Generic", time_zone="UTC"):
     result["update_s"] = round(time.perf_counter() - t, 2)
     result["update_stages"] = dict(STAGES)
     result["gdb_mb_after_update"] = round(gdb_size(gdb) / 1e6, 1)
+    # the network after Update must have the same schema as after Create
+    after = discover(nd, work, label + "_after_update")
+    with open(os.path.join(work, label + "_template.xml"), encoding="utf-8-sig") as f:
+        t_create = f.read()
+    with open(os.path.join(work, label + "_after_update_template.xml"), encoding="utf-8-sig") as f:
+        t_update = f.read()
+    result["template_same_after_update"] = t_create == t_update
+    result["template_tags_after_update"] = after["template_tags"]
+    result["travel_modes_after_update"] = sorted(arcpy.nax.GetTravelModes(nd).keys())
 
     out = os.path.join(work, label + "_build.json")
     with open(out, "w") as f:
