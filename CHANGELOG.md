@@ -7,6 +7,17 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Update OSM Network Dataset is much faster on file geodatabases. It saves the network's own
+  template, deletes the network dataset, empties the roads, barriers and turns with Truncate
+  Table and recreates the network from the template with the same name before one full build.
+  Before, it deleted every road row by row in an edit session and then rebuilt the whole
+  extent incrementally (Riyadh, 329k edges: 71 minutes). Enterprise geodatabases keep the
+  in-place reload.
+- Create and Update build the network once when there are no turn restrictions; the second,
+  full build only runs to link turns.
+- Create removes its temporary template folder when it finishes.
+
+### Changed
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with
   `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).

@@ -5,6 +5,7 @@ from a Python window or a standalone script run with ArcGIS Pro's Python.
 """
 import os
 import random
+import shutil
 import tempfile
 import time
 import urllib.request
@@ -146,6 +147,13 @@ def _link_turns(turns):
                          % (unlinked, total))
     else:
         _msg("Linked %d turn restrictions to the road edges" % total)
+
+
+def _has_rows(fc):
+    with arcpy.da.SearchCursor(fc, ["OID@"]) as cur:
+        for _ in cur:
+            return True
+    return False
 
 
 def _relink_turns(nd, turns):
@@ -413,6 +421,7 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
     Returns the network dataset path.
     """
     _check_na()
+    work = None
     try:
         profiles = None
         if traffic:
@@ -467,13 +476,16 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
         arcpy.na.BuildNetwork(nd)
         if _is_enterprise(fds):
             _register_as_versioned(fds)
-        if turn_source:
+        if turn_source and _has_rows(turns):
+            # a second, full build: only needed when there are turns to link
             _relink_turns(nd, turns)
         _msg("Built %s in %.1f s" % (nd, time.time() - t))
         modes = list(arcpy.nax.GetTravelModes(nd).keys())
         _msg("Travel modes: " + ", ".join(modes))
         return nd
     finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
         arcpy.CheckInExtension("Network")
 
 
@@ -488,6 +500,52 @@ def complete(osm_file, gdb, fds_name=DEFAULT_FDS, network_name=DEFAULT_NETWORK,
                        speed_profile)
     add_indexes(roads)
     return create_network(roads, network_name, time_zone=time_zone, traffic=traffic)
+
+
+def _replace_in_network(gdb, sources, new_roads, roads, versioned):
+    """Replace the sources of a network dataset in place (enterprise geodatabases).
+
+    Sources of a network dataset can only be edited in an edit session, row by
+    row; the build that follows is incremental over the whole extent.
+    """
+    _progress("Replacing the roads in " + roads)
+    editor = arcpy.da.Editor(gdb)
+    editor.startEditing(False, versioned)
+    editor.startOperation()
+    try:
+        for fc in sources:
+            with arcpy.da.UpdateCursor(fc, ["OID@"]) as cur:
+                for _ in cur:
+                    cur.deleteRow()
+        editor.stopOperation()
+        editor.stopEditing(True)
+    except Exception:
+        editor.abortOperation()
+        editor.stopEditing(False)
+        raise
+    arcpy.management.Append(new_roads, roads, "NO_TEST")
+    _delete_scratch(new_roads)
+
+
+def _replace_without_network(nd, gdb, sources, new_roads, roads):
+    """Replace the sources of a file geodatabase network dataset quickly.
+
+    The caller has exported the network's own template (attributes, travel
+    modes, directions: everything Create made and any later change). This
+    deletes the network dataset so its sources are plain feature classes,
+    empties them with Truncate Table (which does not take network datasets or
+    their sources, and avoids the row-by-row delete in an edit session) and
+    loads the new roads. The caller then creates the network again from the
+    template, with the same name, and builds it in full.
+    """
+    _progress("Replacing the roads in " + roads)
+    arcpy.management.Delete(nd)
+    for fc in sources:
+        arcpy.management.TruncateTable(fc)
+    if has_traffic(gdb):
+        arcpy.management.TruncateTable(os.path.join(gdb, T.TRAFFIC_JOIN_TABLE))
+    arcpy.management.Append(new_roads, roads, "NO_TEST")
+    _delete_scratch(new_roads)
 
 
 def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAULT_PROFILE):
@@ -532,38 +590,40 @@ def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAUL
         _delete_scratch(tmp_fc)
 
         versioned = _is_enterprise(fds)
+        gdb = os.path.dirname(fds)
+        sources = [roads] + ([b_fc, t_fc] if has_extras else [])
+        template = None
         if versioned:
             _register_as_versioned(fds)
-        _progress("Replacing the roads in " + roads)
-        # Sources of a network dataset can only be edited in an edit session.
-        gdb = os.path.dirname(fds)
-        editor = arcpy.da.Editor(gdb)
-        editor.startEditing(False, versioned)
-        editor.startOperation()
+            _replace_in_network(gdb, sources, tmp_proj, roads, versioned)
+        else:
+            template = os.path.join(tempfile.mkdtemp(prefix="osm2network_"), "network.xml")
+            _progress("Saving the network's template")
+            _export_template(nd, template)
         try:
-            for fc in [roads] + ([b_fc, t_fc] if has_extras else []):
-                with arcpy.da.UpdateCursor(fc, ["OID@"]) as cur:
-                    for _ in cur:
-                        cur.deleteRow()
-            editor.stopOperation()
-            editor.stopEditing(True)
+            if template:
+                _replace_without_network(nd, gdb, sources, tmp_proj, roads)
+            if has_extras:
+                _load_extras(roads, barriers, turns, sr, replace=True, versioned=versioned)
+            after = int(arcpy.management.GetCount(roads)[0])
+            _msg("Edges: %d before, %d after" % (before, after))
+            if has_traffic(gdb):
+                _fill_traffic_join(nd, roads)
+            if template:
+                _progress("Creating the network dataset again from its own template")
+                arcpy.na.CreateNetworkDatasetFromTemplate(template, fds)
         except Exception:
-            editor.abortOperation()
-            editor.stopEditing(False)
+            if template and not arcpy.Exists(nd):
+                arcpy.AddError("The network dataset was removed to reload its roads. Restore it with "
+                               "Create Network Dataset From Template and the template %s" % template)
             raise
-        arcpy.management.Append(tmp_proj, roads, "NO_TEST")
-        _delete_scratch(tmp_proj)
-        if has_extras:
-            _load_extras(roads, barriers, turns, sr, replace=True, versioned=versioned)
-        after = int(arcpy.management.GetCount(roads)[0])
-        _msg("Edges: %d before, %d after" % (before, after))
-        if has_traffic(gdb):
-            _fill_traffic_join(nd, roads)
+        if template:
+            shutil.rmtree(os.path.dirname(template), ignore_errors=True)
 
         _progress("Building the network dataset")
         t = time.time()
         arcpy.na.BuildNetwork(nd)
-        if has_extras:
+        if has_extras and _has_rows(t_fc):
             _relink_turns(nd, t_fc)
         _msg("Built %s in %.1f s" % (nd, time.time() - t))
         modes = list(arcpy.nax.GetTravelModes(nd).keys())
