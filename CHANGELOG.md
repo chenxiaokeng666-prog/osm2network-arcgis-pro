@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+- Support additional country-specific `maxspeed` zone codes (`GB`, `DE`, `FR`, `RU`) in `parse_maxspeed()`.
+
 ### Changed
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with

@@ -80,7 +80,40 @@ UNPAVED_SURFACES = {"unpaved", "compacted", "fine_gravel", "gravel", "shells", "
 UNPAVED_TRACKTYPES = {"grade2", "grade3", "grade4", "grade5"}
 # maxspeed zone codes ("SA:urban", "DE:rural") -> km/h when the country is not listed
 ZONE_SPEEDS = {"urban": 50, "rural": 90, "trunk": 110, "motorway": 120, "living_street": 20, "walk": 6}
-COUNTRY_ZONE_SPEEDS = {"SA": {"urban": 50, "rural": 120, "motorway": 120}}
+_MPH_TO_KMH = 1.609344
+# Country-specific maxspeed zone codes -> km/h.
+# Source: https://wiki.openstreetmap.org/wiki/Default_speed_limits
+COUNTRY_ZONE_SPEEDS = {
+    "SA": {"urban": 50, "rural": 120, "motorway": 120},
+    "GB": {
+        "urban": 30 * _MPH_TO_KMH,
+        "nsl_single": 60 * _MPH_TO_KMH,
+        "nsl_dual": 70 * _MPH_TO_KMH,
+        "motorway": 70 * _MPH_TO_KMH,
+    },
+    "DE": {
+        "urban": 50,
+        "rural": 100,
+        "living_street": 7,
+        "zone30": 30,
+        "zone20": 20,
+        "bicycle_road": 30,
+    },
+    "FR": {
+        "urban": 50,
+        "rural": 80,
+        "trunk": 110,
+        "motorway": 130,
+        "zone30": 30,
+        "living_street": 20,
+    },
+    "RU": {
+        "urban": 60,
+        "rural": 90,
+        "motorway": 110,
+        "living_street": 20,
+    },
+}
 
 CAR_SPEED = {k: v[0] for k, v in SPEED_PROFILES[DEFAULT_PROFILE].items()}
 WALK_SPEED = 5.0     # km/h
@@ -145,7 +178,7 @@ def parse_maxspeed(value):
             v = float(m.group(1))
             unit = m.group(2)
             if unit == "mph":
-                v *= 1.609344
+                v *= _MPH_TO_KMH
             elif unit == "knots":
                 v *= 1.852
             if v > 0:

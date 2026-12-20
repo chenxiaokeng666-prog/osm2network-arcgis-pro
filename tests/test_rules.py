@@ -1,3 +1,4 @@
+import pytest
 from osm2network import rules
 
 
@@ -88,3 +89,20 @@ def test_is_routable():
     assert rules.modes({"highway": "pedestrian", "area": "yes"}) == (False, True, rules.BIKE_PUSH)
     assert not rules.is_routable({"highway": "service", "area": "yes"})
     assert not rules.is_routable({"highway": "proposed"})
+
+
+def test_parse_maxspeed_country_zone_codes():
+    assert rules.parse_maxspeed("GB:nsl_single") == pytest.approx(60 * 1.609344)
+    assert rules.parse_maxspeed("GB:nsl_dual") == pytest.approx(70 * 1.609344)
+    assert rules.parse_maxspeed("GB:motorway") == pytest.approx(70 * 1.609344)
+    assert rules.parse_maxspeed("GB:urban") == pytest.approx(30 * 1.609344)
+    assert rules.parse_maxspeed("DE:urban") == 50
+    assert rules.parse_maxspeed("DE:rural") == 100
+    assert rules.parse_maxspeed("DE:zone30") == 30
+    assert rules.parse_maxspeed("FR:rural") == 80
+    assert rules.parse_maxspeed("FR:motorway") == 130
+    assert rules.parse_maxspeed("RU:urban") == 60
+    assert rules.parse_maxspeed("RU:motorway") == 110
+    # Semicolon-separated list returns the lowest speed.
+    assert rules.parse_maxspeed("GB:nsl_dual;GB:nsl_single") == pytest.approx(60 * 1.609344)
+    assert rules.parse_maxspeed("DE:rural;FR:rural") == 80
