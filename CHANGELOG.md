@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The Benchmark workflow covers cities in several countries (`benchmarks/cities.csv`): Al Khobar,
+  Riyadh, Dubai, London, Berlin, Washington DC, Singapore and Cairo. Each city has its own
+  pinned extract, speed profile and OD file.
+
 ### Changed
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with
