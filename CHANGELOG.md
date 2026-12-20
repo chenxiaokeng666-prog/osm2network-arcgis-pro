@@ -15,6 +15,9 @@ All notable changes are listed here. The format follows
   Update OSM Network Dataset still fills networks made by 0.1.x, which call it `access`.
 - An intermediate dataset that cannot be deleted (locked by another process) now gives a warning
   instead of failing the tool.
+- User guide: new ArcGIS Pro 3.8 screenshots of the current tools on Al Khobar (Time Zone, Car
+  Speed Profile and Check OSM Data Quality are now visible), updated run numbers and route
+  results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
 
 ### Added
 - Travel modes for alternative routes: **Driving Avoiding Highways** (new restriction **Driving:
@@ -22,6 +25,9 @@ All notable changes are listed here. The format follows
   **Driving Without Hierarchy**. `docs/data-model.md` also shows how a service finds an
   alternative to any route with a scaled-cost line barrier; `tests/arcgis/alternatives_test.py`
   checks both in ArcGIS Pro.
+- Contributor guide: how to find starter issues (`good first issue`, `help wanted`,
+  `no-arcgis-needed`, `needs-arcgis-pro` labels), how changes that need ArcGIS Pro are tested by
+  maintainers before merge, and a link to Discussions for questions and ideas.
 - Speed benchmark scripts for ArcGIS Pro in `tests/arcgis/`: `perf_build.py` (wall time of each
   Create and Update stage), `perf_solve.py` (Route, Closest Facility, Service Area and OD Cost
   Matrix with documented `arcpy.nax` settings, percentiles over interleaved rounds, hierarchy
