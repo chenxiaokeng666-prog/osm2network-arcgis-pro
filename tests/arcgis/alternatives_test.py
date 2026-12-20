@@ -77,8 +77,8 @@ def main(osm_file, work):
     modes = arcpy.nax.GetTravelModes(nd)
     for name in ("Driving Avoiding Highways", "Driving Without Hierarchy"):
         assert name in modes, sorted(modes)
-    assert modes["Driving Without Hierarchy"].useHierarchy is False
-    assert modes["Driving Avoiding Highways"].useHierarchy is True
+    assert modes["Driving Without Hierarchy"].useHierarchy == "NO_HIERARCHY"
+    assert modes["Driving Avoiding Highways"].useHierarchy == "USE_HIERARCHY"
 
     limited, ends = set(), []
     with arcpy.da.SearchCursor(roads, ["OID@", "limited", "car_ok", "SHAPE@"]) as cur:
