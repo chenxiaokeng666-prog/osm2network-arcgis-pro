@@ -6,11 +6,6 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
-- The Benchmark workflow covers cities in several countries (`benchmarks/cities.csv`): Al Khobar,
-  Riyadh, Dubai, London, Berlin, Washington DC, Singapore and Cairo. Each city has its own
-  pinned extract, speed profile and OD file.
-
 ### Changed
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with
@@ -25,6 +20,9 @@ All notable changes are listed here. The format follows
   results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
 
 ### Added
+- The Benchmark workflow covers cities in several countries (`benchmarks/cities.csv`): Al Khobar,
+  Riyadh, Dubai, London, Berlin, Washington DC, Singapore and Cairo. Each city has its own
+  pinned extract, speed profile and OD file.
 - Contributor guide: how to find starter issues (`good first issue`, `help wanted`,
   `no-arcgis-needed`, `needs-arcgis-pro` labels), how changes that need ArcGIS Pro are tested by
   maintainers before merge, and a link to Discussions for questions and ideas.
