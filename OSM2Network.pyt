@@ -15,10 +15,10 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import osm2network  # noqa: E402
-from osm2network import arcgis_ops, edges, quality, routing_services, rules, template  # noqa: E402
+from osm2network import arcgis_ops, edges, quality, routing_services, rules, template, traffic  # noqa: E402
 
 # Pick up code edits without restarting Pro (Refresh the toolbox in Catalog).
-for _m in (rules, edges, quality, template, routing_services, arcgis_ops):
+for _m in (rules, edges, quality, traffic, template, routing_services, arcgis_ops):
     importlib.reload(_m)
 
 
@@ -46,6 +46,16 @@ def _speed_profile_param():
     p.filter.list = sorted(rules.SPEED_PROFILES)
     p.value = rules.DEFAULT_PROFILE
     return p
+
+
+def _traffic_param():
+    p = _param("traffic_profiles", "Traffic Profiles (CSV)", "DEFile", required=False)
+    p.filter.list = ["csv"]
+    return p
+
+
+def _traffic_value(p):
+    return p.valueAsText or None
 
 
 def _time_zone_param():
@@ -156,7 +166,8 @@ class BuildOSMNetworkDataset(object):
         tmpl.filter.list = ["xml"]
         tz = _time_zone_param()
         out = _param("out_network", "Output Network Dataset", "DENetworkDataset", direction="Output", derived=True)
-        return [roads, name, tmpl, tz, out]
+        tr = _traffic_param()
+        return [roads, name, tmpl, tz, out, tr]
 
     def isLicensed(self):
         return arcpy.CheckExtension("Network") == "Available"
@@ -164,7 +175,7 @@ class BuildOSMNetworkDataset(object):
     def execute(self, parameters, messages):
         p = parameters
         p[4].value = arcgis_ops.create_network(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText,
-                                               p[3].valueAsText or None)
+                                               p[3].valueAsText or None, _traffic_value(p[5]))
 
 
 class CreateOSMNetworkDataset(object):
@@ -191,7 +202,8 @@ class CreateOSMNetworkDataset(object):
         tz = _time_zone_param()
         out = _param("out_network", "Output Network Dataset", "DENetworkDataset", direction="Output", derived=True)
         sp = _speed_profile_param()
-        return [osm, gdb, fds, name, sr, ow, kc, tz, out, sp]
+        tr = _traffic_param()
+        return [osm, gdb, fds, name, sr, ow, kc, tz, out, sp, tr]
 
     def isLicensed(self):
         return arcpy.CheckExtension("Network") == "Available"
@@ -200,7 +212,8 @@ class CreateOSMNetworkDataset(object):
         p = parameters
         p[8].value = arcgis_ops.complete(p[0].valueAsText, p[1].valueAsText, p[2].valueAsText,
                                          p[3].valueAsText, p[4].value, bool(p[5].value), bool(p[6].value),
-                                         p[7].valueAsText or None, p[9].valueAsText or rules.DEFAULT_PROFILE)
+                                         p[7].valueAsText or None, p[9].valueAsText or rules.DEFAULT_PROFILE,
+                                         _traffic_value(p[10]))
 
 
 class UpdateOSMNetworkDataset(object):

@@ -188,3 +188,59 @@ def test_turn_delays_can_be_turned_off():
     with open(BASE, encoding="utf-8-sig") as f:
         xml = T.build(f.read(), "Roads", turn_delays=False)
     assert T.TURN_CATEGORY not in xml
+
+
+def test_traffic_off_by_default(built):
+    assert built.find("TrafficData") is None
+    assert "TravelTime" not in names(built, "EvaluatedNetworkAttribute")
+
+
+def test_traffic():
+    with open(BASE, encoding="utf-8-sig") as f:
+        root = ET.fromstring(T.build(f.read(), "Roads", time_zone=True, traffic=True))
+    attrs = {e.findtext("Name"): e for e in root.iter("EvaluatedNetworkAttribute")}
+    assert attrs["TravelTime"].findtext("TimeAware") == "true"
+    assert attrs["DriveTime"].findtext("TimeAware") == "false"
+    for name in T.TRAFFIC_FALLBACKS:
+        assert attrs[name].findtext("Units") == "Minutes"
+    ids = [int(e.findtext("ID")) for e in attrs.values()]
+    assert len(ids) == len(set(ids))
+    td = root.find("TrafficData")
+    assert td.findtext("ProfilesTableName") == T.TRAFFIC_PROFILES_TABLE
+    assert td.findtext("JoinTableName") == T.TRAFFIC_JOIN_TABLE
+    assert td.findtext("TimeSliceDurationInMinutes") == "60"
+    assert (td.findtext("FirstTimeSliceFieldName"), td.findtext("LastTimeSliceFieldName")) == (
+        "SpeedFactor_0000", "SpeedFactor_2300")
+    assert td.findtext("JoinTableBaseSpeedFieldName") == T.TRAFFIC_BASE_FIELD
+    assert td.findtext("JoinTableBaseSpeedUnits") == "KilometersPerHour"
+    assert not td.findtext("JoinTableBaseTravelTimeFieldName")
+    assert td.findtext("TrafficLengthAttributeName") == "Length"
+    assert [s.text for s in td.find("JoinTableProfileIDFieldNames")] == list(T.TRAFFIC_PROFILE_FIELDS)
+    # Pro's own order: TrafficData before the time zone elements
+    tags = [c.tag for c in root]
+    assert tags.index("TrafficData") < tags.index("TimeZoneAttributeName")
+    edge = [a for a in root.iter("NetworkAssignment")
+            if a.findtext("NetworkAttributeName") == "TravelTime" and a.findtext("IsDefault") == "false"]
+    assert {a.findtext("NetworkEdgeDirection") for a in edge} == {"esriNEDAlongDigitized", "esriNEDAgainstDigitized"}
+    for a in edge:
+        assert a.findtext("NetworkEvaluatorCLSID") == T.TRAFFIC
+        props = {p.findtext("Key"): p.findtext("Value") for p in a.iter("PropertySetProperty")}
+        assert props["TimeNeutralAttributeName"] == "DriveTime"
+        assert props["WeekdayFallbackAttributeName"] == T.TRAFFIC_FALLBACKS[0]
+    turn = [a for a in root.iter("NetworkAssignment") if a.findtext("NetworkAttributeName") == "TravelTime"
+            and a.findtext("NetworkElementType") == "esriNETTurn"]
+    assert turn[0].findtext("NetworkEvaluatorCLSID") == T.TURN_CATEGORY
+    modes = {}
+    for p in root.iter("PropertySetProperty"):
+        if (p.findtext("Key") or "").startswith("TravelMode") and p.findtext("Key") != "TravelModeCount":
+            m = json.loads(p.findtext("Value"))
+            modes[m["name"]] = m
+    assert modes["Driving"]["impedanceAttributeName"] == "TravelTime"
+    assert modes["Driving Distance"]["timeAttributeName"] == "TravelTime"
+    assert modes["Walking"]["impedanceAttributeName"] == "WalkTime"
+
+
+def test_traffic_slice_fields():
+    assert len(T.traffic_slice_fields()) == 24
+    assert T.traffic_slice_fields()[-1] == "SpeedFactor_2300"
+    assert T.traffic_slice_fields(5)[-1] == "SpeedFactor_2355"

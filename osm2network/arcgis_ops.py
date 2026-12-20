@@ -395,17 +395,36 @@ def _time_zone_table(gdb, time_zone):
     return table
 
 
-def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_zone=DEFAULT_TIME_ZONE):
+def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_zone=DEFAULT_TIME_ZONE,
+                   traffic=None):
     """Create and build a network dataset with Driving, Walking and Cycling modes.
 
     The network also gets driving directions, a hierarchy and, when time_zone
     (a Windows time zone name such as "Arab Standard Time") is given, a time
     zone, so it can be published as ArcGIS Enterprise routing services.
 
+    traffic is the path of a profile CSV (traffic.read_csv: an hourly speed
+    factor for each weekday, supplied by the user): the network then gets
+    historical traffic and Driving uses the time-aware TravelTime cost.
+
     Returns the network dataset path.
     """
     _check_na()
     try:
+        profiles = None
+        if traffic:
+            from . import traffic as TR
+            if _is_enterprise(os.path.dirname(roads)):
+                raise arcpy.ExecuteError("Traffic profiles are supported in file geodatabases only")
+            try:
+                profiles = TR.profiles(TR.read_csv(traffic), os.path.splitext(os.path.basename(traffic))[0])
+            except (OSError, TR.ProfileError) as e:
+                raise arcpy.ExecuteError("Traffic profile CSV %s: %s" % (traffic, e)) from e
+            if not time_zone:
+                raise arcpy.ExecuteError("Traffic profiles need a time zone")
+            if time_zone == DEFAULT_TIME_ZONE:
+                arcpy.AddWarning("Traffic profiles use local hours: set the Time Zone of the roads "
+                                 "(it is %s)" % time_zone)
         fds = os.path.dirname(roads)
         source = _dataset_name(roads)
         nd = os.path.join(fds, network_name)
@@ -427,14 +446,19 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
         if time_zone:
             _time_zone_table(os.path.dirname(fds), time_zone)
             _msg("Time zone: " + time_zone)
+        if profiles:
+            _traffic_tables(os.path.dirname(fds), profiles)
         _progress("Adding costs, restrictions, travel modes and directions to the template")
         # templates name sources without the database and owner qualifiers
         plain = lambda n: n.split(".")[-1] if n else n
         T.build_file(base_xml, out_xml, plain(source), time_zone=bool(time_zone),
-                     junction_source=plain(junction_source), turn_source=plain(turn_source))
+                     junction_source=plain(junction_source), turn_source=plain(turn_source),
+                     traffic=bool(traffic))
 
         _progress("Creating the network dataset from the template")
         arcpy.na.CreateNetworkDatasetFromTemplate(out_xml, fds)
+        if traffic:
+            _fill_traffic_join(nd, roads)
         _progress("Building the network dataset")
         t = time.time()
         arcpy.na.BuildNetwork(nd)
@@ -456,11 +480,11 @@ def create_network(roads, network_name=DEFAULT_NETWORK, template_out=None, time_
 
 def complete(osm_file, gdb, fds_name=DEFAULT_FDS, network_name=DEFAULT_NETWORK,
              spatial_ref=None, overwrite=False, keep_connected=True, time_zone=DEFAULT_TIME_ZONE,
-             speed_profile=rules.DEFAULT_PROFILE):
+             speed_profile=rules.DEFAULT_PROFILE, traffic=None):
     roads = import_osm(osm_file, gdb, fds_name, DEFAULT_ROADS, spatial_ref, overwrite, keep_connected,
                        speed_profile)
     add_indexes(roads)
-    return create_network(roads, network_name, time_zone=time_zone)
+    return create_network(roads, network_name, time_zone=time_zone, traffic=traffic)
 
 
 def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAULT_PROFILE):
@@ -530,6 +554,8 @@ def update_network(nd, osm_file, keep_connected=True, speed_profile=rules.DEFAUL
             _load_extras(roads, barriers, turns, sr, replace=True, versioned=versioned)
         after = int(arcpy.management.GetCount(roads)[0])
         _msg("Edges: %d before, %d after" % (before, after))
+        if has_traffic(gdb):
+            _fill_traffic_join(nd, roads)
 
         _progress("Building the network dataset")
         t = time.time()
@@ -865,3 +891,99 @@ def quality_report(osm_file, out_issues=None, out_report=None):
                 cur.insertRow([(i["lon"], i["lat"]), i["issue"], float(i["osm_id"]), i["highway"], i["detail"][:255]])
         _msg("%d issues written to %s" % (len(issues), out_issues))
     return summary
+
+
+# ---------------------------------------------------------------------------
+# Historical traffic (hourly profiles per weekday, see traffic.py)
+# ---------------------------------------------------------------------------
+
+def has_traffic(gdb):
+    """True if the geodatabase holds the traffic profiles table made by this toolbox."""
+    return arcpy.Exists(os.path.join(gdb, T.TRAFFIC_PROFILES_TABLE))
+
+
+def _traffic_tables(gdb, profiles):
+    """Create the profiles table (rows from traffic.profiles, one per weekday) and an empty join table.
+
+    Field layout from Esri's "Historical traffic" help: SpeedFactor_HHMM slice
+    fields, contiguous from first to last, and a join table with EdgeFCID,
+    EdgeFID, EdgeFrmPos, EdgeToPos, a base travel time and PROFILE_1..7
+    (Sunday..Saturday). Replaces existing tables. Returns their paths.
+    """
+    prof = os.path.join(gdb, T.TRAFFIC_PROFILES_TABLE)
+    join = os.path.join(gdb, T.TRAFFIC_JOIN_TABLE)
+    for t in (prof, join):
+        if arcpy.Exists(t):
+            arcpy.management.Delete(t)
+
+    _progress("Writing the traffic profiles")
+    arcpy.management.CreateTable(gdb, T.TRAFFIC_PROFILES_TABLE)
+    slice_fields = T.traffic_slice_fields()
+    arcpy.management.AddFields(prof, [[f, "FLOAT"] for f in slice_fields] + [["ProfileName", "TEXT", "", 64]])
+    with arcpy.da.InsertCursor(prof, slice_fields + ["ProfileName"]) as cur:
+        for _, name, factors in profiles:   # profile k is the k-th row (ObjectID k)
+            cur.insertRow([float(x) for x in factors] + [name[:64]])
+
+    arcpy.management.CreateTable(gdb, T.TRAFFIC_JOIN_TABLE)
+    arcpy.management.AddFields(join, [["EdgeFCID", "LONG"], ["EdgeFID", "LONG"], ["EdgeFrmPos", "DOUBLE"],
+                                      ["EdgeToPos", "DOUBLE"], [T.TRAFFIC_BASE_FIELD, "DOUBLE"]]
+                               + [[f, "SHORT"] for f in T.TRAFFIC_PROFILE_FIELDS])
+    return prof, join
+
+
+def _edge_fcid(roads):
+    """The join table's EdgeFCID: the geodatabase ID (DSID) of the roads feature class.
+
+    Esri: "Identifies the feature class that the street feature is stored in."
+    BuildNetwork rejects other values ("Invalid EdgeFCID field value"). It is
+    not the network source ID, though the two are equal in Esri's tutorial data.
+    """
+    return arcpy.Describe(roads).DSID
+
+
+def _fill_traffic_join(nd, roads):
+    """(Re)write the join table rows: one per roads edge and allowed driving direction.
+
+    Every driving edge gets the profile for each weekday
+    (traffic.week_ids) and, as base speed, the km/h that gives its free-flow
+    DriveTime over its length (a base travel time field is ignored by Pro 3.8:
+    the evaluator then uses the fallback everywhere). Rows are deleted with a cursor, since a table that participates in a
+    network dataset cannot be deleted (ERROR 001919).
+    """
+    from . import traffic as TR
+    gdb = os.path.dirname(os.path.dirname(roads))
+    join = os.path.join(gdb, T.TRAFFIC_JOIN_TABLE)
+    fcid = _edge_fcid(roads)
+    week = list(TR.week_ids())
+    fields = ["EdgeFCID", "EdgeFID", "EdgeFrmPos", "EdgeToPos", T.TRAFFIC_BASE_FIELD] + list(T.TRAFFIC_PROFILE_FIELDS)
+    _progress("Assigning the traffic profiles to every driving edge")
+    editor = arcpy.da.Editor(gdb)
+    editor.startEditing(False, False)
+    editor.startOperation()
+    n = 0
+    try:
+        with arcpy.da.UpdateCursor(join, ["OID@"]) as cur:
+            for _ in cur:
+                cur.deleteRow()
+        with arcpy.da.SearchCursor(roads, ["OID@", "car_ok", "oneway", "car_min", "SHAPE@LENGTH"]) as src, \
+                arcpy.da.InsertCursor(join, fields) as cur:
+            for oid, ok, ow, minutes, meters in src:
+                if ok != 1 or not minutes or not meters:
+                    continue
+                # the evaluator divides the Length attribute (shape length, meters) by this speed,
+                # so use the same length: free flow then equals DriveTime exactly
+                kph = meters / 1000.0 / (minutes / 60.0)
+                if ow in ("FT", "B"):
+                    cur.insertRow([fcid, oid, 0.0, 1.0, kph] + week)
+                    n += 1
+                if ow in ("TF", "B"):
+                    cur.insertRow([fcid, oid, 1.0, 0.0, kph] + week)
+                    n += 1
+        editor.stopOperation()
+        editor.stopEditing(True)
+    except Exception:
+        editor.abortOperation()
+        editor.stopEditing(False)
+        raise
+    _msg("Traffic: %d edge directions use the daily profiles (EdgeFCID %d)" % (n, fcid))
+    return n

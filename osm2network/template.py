@@ -55,7 +55,7 @@ def pset(*props):
             "xsi:type='typens:ArrayOfPropertySetProperty'>%s</PropertyArray></NetworkEvaluatorData>" % "".join(props))
 
 
-def attr(i, name, units, dtype, usage, restriction, restriction_usage=PROHIBITED):
+def attr(i, name, units, dtype, usage, restriction, restriction_usage=PROHIBITED, time_aware=False):
     params = ("<NetworkAttributeParameter xsi:type='typens:NetworkAttributeParameter'><Name>Restriction Usage</Name>"
               "<VarType>5</VarType><Value xsi:type='xs:double'>%s</Value><DefaultValue xsi:type='xs:double'>%s</DefaultValue>"
               "<ParameterUsageType>esriNAPUTRestriction</ParameterUsageType></NetworkAttributeParameter>"
@@ -63,8 +63,8 @@ def attr(i, name, units, dtype, usage, restriction, restriction_usage=PROHIBITED
     return ("<EvaluatedNetworkAttribute xsi:type='typens:EvaluatedNetworkAttribute'><ID>%d</ID><Name>%s</Name>"
             "<Units>%s</Units><DataType>%s</DataType><UsageType>%s</UsageType><UserData xsi:nil='true'/>"
             "<UseByDefault>false</UseByDefault><AttributeParameters xsi:type='typens:ArrayOfNetworkAttributeParameter'>%s"
-            "</AttributeParameters><TimeAware>false</TimeAware></EvaluatedNetworkAttribute>"
-            % (i, escape(name), units, dtype, usage, params))
+            "</AttributeParameters><TimeAware>%s</TimeAware></EvaluatedNetworkAttribute>"
+            % (i, escape(name), units, dtype, usage, params, "true" if time_aware else "false"))
 
 
 def default_assign(name, vtype, value, elem):
@@ -203,6 +203,55 @@ def source_directions():
             % (street_name_fields("name", 1), street_name_fields("ref", 2)))
 
 
+# Historical traffic (see traffic.py): a time-aware TravelTime cost read from typical daily profiles
+TRAFFIC = "{848AA108-2899-4830-9405-4B02AD3CD312}"  # Edge Traffic evaluator
+TRAFFIC_ATTRIBUTE = "TravelTime"
+TRAFFIC_FALLBACKS = ("WeekdayFallbackTravelTime", "WeekendFallbackTravelTime")
+TRAFFIC_PROFILES_TABLE = "OSM_DailyProfiles"
+TRAFFIC_JOIN_TABLE = "OSM_Roads_DailyProfiles"
+TRAFFIC_BASE_FIELD = "FreeflowKPH"   # base speed, as in Esri's tutorial data (Pro 3.8 ignores a base travel time)
+TRAFFIC_PROFILE_FIELDS = tuple("PROFILE_%d" % d for d in range(1, 8))   # Sunday .. Saturday
+TRAFFIC_SLICE_MINUTES = 60   # one slice per hour, as published (traffic.SLICE_MINUTES)
+
+
+def traffic_slice_fields(minutes=TRAFFIC_SLICE_MINUTES):
+    """SpeedFactor_0000 .. SpeedFactor_2300 (hourly): one field per time slice of the profiles table."""
+    return ["SpeedFactor_%02d%02d" % divmod(m, 60) for m in range(0, 24 * 60, minutes)]
+
+
+def traffic_data(minutes=TRAFFIC_SLICE_MINUTES):
+    """The network's TrafficData element: profiles and join table, base speed in km/h and the Length attribute."""
+    fields = traffic_slice_fields(minutes)
+    ids = "".join("<String>%s</String>" % f for f in TRAFFIC_PROFILE_FIELDS)
+    return ("<TrafficData xsi:type='typens:TrafficData'><ProfilesTableName>%s</ProfilesTableName>"
+            "<TimeSliceDurationInMinutes>%d</TimeSliceDurationInMinutes>"
+            "<FirstTimeSliceStartTime>1899-12-30T00:00:00</FirstTimeSliceStartTime>"
+            "<FirstTimeSliceFieldName>%s</FirstTimeSliceFieldName><LastTimeSliceFieldName>%s</LastTimeSliceFieldName>"
+            "<JoinTableName>%s</JoinTableName><JoinTableBaseTravelTimeFieldName></JoinTableBaseTravelTimeFieldName>"
+            "<JoinTableBaseTravelTimeUnits>Minutes</JoinTableBaseTravelTimeUnits>"
+            "<JoinTableProfileIDFieldNames xsi:type='typens:ArrayOfString'>%s</JoinTableProfileIDFieldNames>"
+            "<TrafficLengthAttributeName>%s</TrafficLengthAttributeName>"
+            "<JoinTableBaseSpeedFieldName>%s</JoinTableBaseSpeedFieldName>"
+            "<JoinTableBaseSpeedUnits>KilometersPerHour</JoinTableBaseSpeedUnits>"
+            "<DynamicTrafficTableName></DynamicTrafficTableName><DynamicTrafficTMCFieldName></DynamicTrafficTMCFieldName>"
+            "<TrafficFeedLocation xsi:nil='true'/></TrafficData>"
+            % (TRAFFIC_PROFILES_TABLE, minutes, fields[0], fields[-1], TRAFFIC_JOIN_TABLE, ids,
+               DIRECTIONS_LENGTH, TRAFFIC_BASE_FIELD))
+
+
+def traffic_assign(direction, source, time_neutral="DriveTime"):
+    """Edge Traffic evaluator on the roads: typical time from the profiles, fallbacks without a profile."""
+    return ("<NetworkAssignment xsi:type='typens:NetworkAssignment'><IsDefault>false</IsDefault><ID>-1</ID>"
+            "<NetworkAttributeName>%s</NetworkAttributeName><NetworkSourceName>%s</NetworkSourceName>"
+            "<NetworkEvaluatorCLSID>%s</NetworkEvaluatorCLSID><NetworkEdgeDirection>%s</NetworkEdgeDirection>%s"
+            "</NetworkAssignment>"
+            % (TRAFFIC_ATTRIBUTE, escape(source), TRAFFIC, direction,
+               pset(prop("Version", "xs:short", 1),
+                    prop("WeekdayFallbackAttributeName", "xs:string", TRAFFIC_FALLBACKS[0]),
+                    prop("WeekendFallbackAttributeName", "xs:string", TRAFFIC_FALLBACKS[1]),
+                    prop("TimeNeutralAttributeName", "xs:string", time_neutral))))
+
+
 def travel_mode(name, ttype, imp, restrictions, uturn, time_attr=None):
     params = [{"attributeName": r[0], "parameterName": "Restriction Usage", "value": restriction_usage(r)} for r in RESTR]
     return json.dumps({"name": name, "type": ttype, "description": "OpenStreetMap %s" % name.lower(),
@@ -215,6 +264,16 @@ def travel_mode(name, ttype, imp, restrictions, uturn, time_attr=None):
 
 
 DRIVING_RESTR = ["Driving: Oneway", "Driving: Not Allowed", "Driving: Avoid Private Roads"]
+
+
+def travel_modes(traffic=False):
+    """Travel modes; with traffic, Driving uses the time-aware TravelTime cost."""
+    drive = TRAFFIC_ATTRIBUTE if traffic else "DriveTime"
+    return [travel_mode("Driving", "AUTOMOBILE", drive, DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections")] + MODES[1:-1] + [
+        travel_mode("Driving Distance", "AUTOMOBILE", "Length", DRIVING_RESTR,
+                    "esriNFSBAtDeadEndsAndIntersections", time_attr=drive)]
+
+
 MODES = [
     travel_mode("Driving", "AUTOMOBILE", "DriveTime", DRIVING_RESTR, "esriNFSBAtDeadEndsAndIntersections"),
     travel_mode("Walking", "WALK", "WalkTime", ["Walking: Not Allowed", "Walking: Avoid Private Roads"],
@@ -234,7 +293,8 @@ JUNCTION_RESTR = {"Driving: Not Allowed": "!car_ok! != 1", "Walking: Not Allowed
 TURN_RESTR = {"Driving: Not Allowed": "!car_r! == 1", "Cycling: Not Allowed": "!bike_r! == 1"}
 
 
-def build(base, source="roads", time_zone=False, junction_source=None, turn_source=None, turn_delays=True):
+def build(base, source="roads", time_zone=False, junction_source=None, turn_source=None, turn_delays=True,
+          traffic=False):
     """Return the routing template XML for a base template string.
 
     ``junction_source`` (barrier points) and ``turn_source`` (restricted
@@ -247,6 +307,12 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
     With ``time_zone`` the network gets a TimeZoneID attribute (value 1 on every
     edge) that refers to the first row of a ``TimeZones`` table, which must
     exist in the geodatabase before the network dataset is created.
+
+    With ``traffic`` the network gets historical traffic: a time-aware
+    TravelTime cost (Edge Traffic evaluator) read from the profiles and join
+    tables named by TRAFFIC_PROFILES_TABLE and TRAFFIC_JOIN_TABLE, which must
+    exist before the network dataset is created. Without a departure time it
+    equals DriveTime. Driving then uses TravelTime.
     """
     attrs, assigns = [], []
     i = 2
@@ -289,8 +355,27 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
             assigns.append(default_assign(TIME_ZONE_ATTRIBUTE, "xs:int", 0, elem))
         for d in both:
             assigns.append(constant_source_assign(TIME_ZONE_ATTRIBUTE, d, 1, source))
-    tm = [prop("TravelModeCount", "xs:int", len(MODES))]
-    tm += [prop("TravelMode%d" % k, "xs:string", m) for k, m in enumerate(MODES)]
+    if traffic:
+        both_dirs = ("esriNEDAlongDigitized", "esriNEDAgainstDigitized")
+        for name in TRAFFIC_FALLBACKS:
+            attrs.append(attr(i, name, "Minutes", "esriNADTDouble", "esriNAUTCost", False))
+            i += 1
+            for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
+                assigns.append(default_assign(name, "xs:double", 0, elem))
+            for d in both_dirs:
+                assigns.append(source_assign(name, d, "v(!car_min!)", PRELOGIC, source))
+        attrs.append(attr(i, TRAFFIC_ATTRIBUTE, "Minutes", "esriNADTDouble", "esriNAUTCost", False, time_aware=True))
+        i += 1
+        for elem in ("esriNETJunction", "esriNETEdge", "esriNETTurn"):
+            if elem == "esriNETTurn" and turn_delays:
+                assigns.append(turn_delay_assign(TRAFFIC_ATTRIBUTE))
+            else:
+                assigns.append(default_assign(TRAFFIC_ATTRIBUTE, "xs:double", 0, elem))
+        for d in both_dirs:
+            assigns.append(traffic_assign(d, source))
+    modes = travel_modes(traffic)
+    tm = [prop("TravelModeCount", "xs:int", len(modes))]
+    tm += [prop("TravelMode%d" % k, "xs:string", m) for k, m in enumerate(modes)]
     tm.append(prop("DefaultTravelModeName", "xs:string", "Driving"))
     props = ("<Properties xsi:type='typens:PropertySet'><PropertyArray xsi:type='typens:ArrayOfPropertySetProperty'>"
              "<PropertySetProperty xsi:type='typens:PropertySetProperty'><Key>NetworkTravelModes</Key>"
@@ -311,18 +396,20 @@ def build(base, source="roads", time_zone=False, junction_source=None, turn_sour
     out = swap(out, "<HierarchyMaxValues xsi:type='typens:ArrayOfInt'></HierarchyMaxValues>",
                "<HierarchyAttributeName>Hierarchy</HierarchyAttributeName>"
                "<HierarchyMaxValues xsi:type='typens:ArrayOfInt'>%s</HierarchyMaxValues>" % levels)
+    tail = traffic_data() if traffic else ""
     if time_zone:
-        out = swap(out, "</DENetworkDataset>",
-                   "<TimeZoneAttributeName>%s</TimeZoneAttributeName><TimeZoneTableName>%s</TimeZoneTableName>"
-                   "</DENetworkDataset>" % (TIME_ZONE_ATTRIBUTE, TIME_ZONE_TABLE))
+        tail += ("<TimeZoneAttributeName>%s</TimeZoneAttributeName><TimeZoneTableName>%s</TimeZoneTableName>"
+                 % (TIME_ZONE_ATTRIBUTE, TIME_ZONE_TABLE))
+    if tail:
+        out = swap(out, "</DENetworkDataset>", tail + "</DENetworkDataset>")
     return out
 
 
 def build_file(base_xml, out_xml, source="roads", time_zone=False, junction_source=None, turn_source=None,
-               turn_delays=True):
+               turn_delays=True, traffic=False):
     with open(base_xml, encoding="utf-8-sig") as f:
         base = f.read()
-    xml = build(base, source, time_zone, junction_source, turn_source, turn_delays)
+    xml = build(base, source, time_zone, junction_source, turn_source, turn_delays, traffic)
     with open(out_xml, "w", encoding="utf-8", newline="") as f:
         f.write(xml)
     return out_xml

@@ -140,6 +140,7 @@ database connection file (`.sde`). See [Enterprise geodatabases](enterprise-geod
    | Coordinate System | Leave empty to use the WGS 84 UTM zone at the center of your data, or pick a projected coordinate system |
    | Overwrite Existing Feature Dataset | Tick to replace an earlier run in the same geodatabase |
    | Keep Only the Largest Connected Network | Leave ticked. It stops routes from failing on small isolated pieces of road. See [how it works](how-it-works.md#largest-connected-network) |
+   | Traffic Profiles | Empty (default) for free-flow times. A profile CSV (an hourly speed factor for each weekday, from data you are licensed to use) makes Driving times depend on the hour and the day of the week. See [traffic profiles](traffic-profiles.md) |
 
 3. Click **Run**. When the tool finishes, the network dataset is added to the map.
 

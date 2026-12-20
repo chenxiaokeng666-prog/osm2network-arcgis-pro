@@ -36,6 +36,15 @@ _PROFILE = ("The car speed profile used where a road has no usable maxspeed tag.
             "of Saudi roads. Tagged speed limits always take precedence.",
             "String. One of the profile names in the dialog list, for example \"Generic\" (default) or "
             "\"Saudi Arabia\".")
+_TRAFFIC = ("Typical time-of-day traffic for the Driving travel mode, from a CSV that you supply. Leave it "
+            "empty (the default) for free-flow times. The CSV has the columns day (Sunday..Saturday), hour "
+            "(0..23, local time) and speed_factor (0 to 1, observed speed / free-flow speed), or congestion_pct "
+            "(extra travel time in percent) instead of speed_factor; every day and hour must be present. The "
+            "network gets a time-aware TravelTime cost, so a route with a departure time uses the factor of "
+            "that hour on that weekday. Every driving edge uses the same profile. Set the Time Zone too, "
+            "because the hours are local. Use only traffic data that you are licensed to use; the toolbox "
+            "ships none. A template is in examples/traffic_profile_template.csv.",
+            "File. Path of a .csv profile file, or empty.")
 _TZ = ("The time zone of the roads, as a Windows time zone name. It is stored in the network's time "
        "zone table, so times of day in analyses (and routing services) are read in local time. "
        "Default: UTC.", None)
@@ -85,6 +94,7 @@ TOOLS = {
             "time_zone": _TZ,
             "out_network": ("The network dataset that was created and built.", None),
             "speed_profile": _PROFILE,
+            "traffic_profiles": _TRAFFIC,
         },
         "examples": [(
             "CreateOSMNetworkDataset example (stand-alone script)",
@@ -278,6 +288,7 @@ TOOLS = {
             "out_template": ("An XML file to save the network dataset template to. Optional.", None),
             "time_zone": _TZ,
             "out_network": ("The network dataset that was created and built.", None),
+            "traffic_profiles": _TRAFFIC,
         },
         "examples": [(
             "BuildOSMNetworkDataset example (stand-alone script)",

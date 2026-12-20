@@ -31,6 +31,11 @@ All notable changes are listed here. The format follows
   "no releases or repo not found" while the repository is private.
 
 ### Added
+- **Traffic Profiles** parameter on Create OSM Network Dataset and 4. Build OSM Network Dataset
+  (CSV). It adds historical traffic from a profile CSV that you supply (an hourly speed factor or
+  congestion level for each weekday; template in `examples/`), and a time-aware `TravelTime` cost
+  that the Driving mode uses, so routes with a departure time reflect that hour on that weekday.
+  The toolbox ships no traffic data. See `docs/traffic-profiles.md`.
 - Enterprise geodatabases (PostgreSQL, SQL Server, Oracle): Create, Update and Check OSM Network
   work with a database connection (`.sde`). Source names are qualified by the owner, the network
   is created on nonversioned data and the feature dataset is then registered as traditional

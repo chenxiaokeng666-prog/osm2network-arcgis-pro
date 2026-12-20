@@ -39,3 +39,6 @@ It has 10,400 routable ways that become 18,982 network edges.
 
 Map data © OpenStreetMap contributors, available under the
 [Open Database License](https://www.openstreetmap.org/copyright).
+
+- `traffic_test.csv`: an artificial traffic profile for tests only (speed factor 0.5 at
+  17:00 every day, free flow otherwise). It is not data about any real place.

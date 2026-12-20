@@ -15,7 +15,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["OSM2Network.pyt", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "NOTICE"]
-DIRS = ["osm2network", "docs"]
+DIRS = ["osm2network", "docs", "examples"]
 SKIP_DIRS = {"__pycache__"}
 SKIP_EXT = {".pyc", ".xml"}  # .pyt.xml side files written by ArcGIS Pro inside the folders
 

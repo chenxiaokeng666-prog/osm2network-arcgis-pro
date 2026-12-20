@@ -180,6 +180,9 @@ How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
   route.travelMode = arcpy.nax.GetTravelModes(nd)["Walking"]
   ```
 
+- **Rush hour:** with **Traffic Profiles** set when the network is created, Driving times depend
+  on the departure hour and weekday, from an hourly profile CSV that you supply. See
+  [traffic profiles](docs/traffic-profiles.md).
 - **As a service:** run **Publish OSM Routing Services** to publish the network as your ArcGIS
   Enterprise portal's routing services (Map Viewer directions and analysis, Route, Service Area,
   Closest Facility and more), or to write a service definition for any ArcGIS Server site. See
