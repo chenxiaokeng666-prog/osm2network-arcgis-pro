@@ -94,7 +94,8 @@ again and publish again. The service URLs stay the same.
 1. Run **Publish OSM Routing Services** with **Publish As** set to *Service definition with
    network analysis (.sd)* and a **Service Name** such as `OSM_Routing_AlKhobar`. It makes a map
    with Route, Closest Facility, Service Area and OD Cost Matrix layers (default travel mode
-   Driving), turns on the network analysis capability, and writes `OSM_Routing_AlKhobar.sd` with a
+   Driving; Service Area makes generalized polygons, the fastest detail, see
+   [Performance](performance.md)), turns on the network analysis capability, and writes `OSM_Routing_AlKhobar.sd` with a
    copy of the network inside. It does not connect to any server.
 2. Upload the .sd: the **Upload Service Definition** tool in ArcGIS Pro, **ArcGIS Server Manager**
    (**Services** > **Publish Service**), or the server's admin API.

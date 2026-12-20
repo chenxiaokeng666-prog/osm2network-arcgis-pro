@@ -16,6 +16,9 @@ All notable changes are listed here. The format follows
 - Create and Update build the network once when there are no turn restrictions; the second,
   full build only runs to link turns.
 - Create removes its temporary template folder when it finishes.
+- The service definition from Publish OSM Routing Services makes generalized service area
+  polygons by default (6.5 times faster than standard in Al Khobar). Measurements and the
+  reasoning for each default: [Performance](docs/performance.md).
 
 ### Changed
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup

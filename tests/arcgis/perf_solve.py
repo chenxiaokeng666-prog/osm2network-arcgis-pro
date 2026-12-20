@@ -159,6 +159,8 @@ class Bench:
         if kind == "cf":
             solver.defaultTargetFacilityCount = 1
         for k, v in settings.items():
+            if not hasattr(solver, k):
+                continue  # e.g. ClosestFacility has no returnRouteEdges
             setattr(solver, k, enum(v[5:]) if isinstance(v, str) and v.startswith("enum:") else v)
         seq = {}
         for in_type, key in inputs:
