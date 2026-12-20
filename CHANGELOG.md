@@ -20,6 +20,9 @@ All notable changes are listed here. The format follows
   results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
 
 ### Added
+- The Benchmark workflow covers cities in several countries (`benchmarks/cities.csv`): Al Khobar,
+  Riyadh, Dubai, London, Berlin, Washington DC, Singapore and Cairo. Each city has its own
+  pinned extract, speed profile and OD file.
 - Travel modes for alternative routes: **Driving Avoiding Highways** (new restriction **Driving:
   Avoid Limited Access Roads**, avoid medium as in Esri's services; new field `limited`) and
   **Driving Without Hierarchy**. `docs/data-model.md` also shows how a service finds an
