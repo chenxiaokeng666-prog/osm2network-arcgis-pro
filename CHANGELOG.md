@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Updated the README **Limitations** section to reflect modelled traffic-control delays, optional historical traffic profiles, and per-class speed ceilings.
 - Create and Update read OSM files and prune islands faster, with identical output: node lookup
   by binary search instead of `np.isin`, and strongly connected components with
   `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
