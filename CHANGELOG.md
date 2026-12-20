@@ -17,6 +17,11 @@ All notable changes are listed here. The format follows
   instead of failing the tool.
 
 ### Added
+- Travel modes for alternative routes: **Driving Avoiding Highways** (new restriction **Driving:
+  Avoid Limited Access Roads**, avoid medium as in Esri's services; new field `limited`) and
+  **Driving Without Hierarchy**. `docs/data-model.md` also shows how a service finds an
+  alternative to any route with a scaled-cost line barrier; `tests/arcgis/alternatives_test.py`
+  checks both in ArcGIS Pro.
 - Speed benchmark scripts for ArcGIS Pro in `tests/arcgis/`: `perf_build.py` (wall time of each
   Create and Update stage), `perf_solve.py` (Route, Closest Facility, Service Area and OD Cost
   Matrix with documented `arcpy.nax` settings, percentiles over interleaved rounds, hierarchy
