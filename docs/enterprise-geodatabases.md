@@ -26,7 +26,7 @@ file (`.sde`) as **Output Geodatabase**.
 |---|---|---|
 | Names | `Roads`, `Roads_Turns` | qualified by the owner, for example `OWNER.Roads` or `database.owner.Roads` |
 | Versioning | not applicable | the feature dataset is created **nonversioned**, then registered as **traditional versioned** once the network is built |
-| Update OSM Network Dataset | edit session on the file geodatabase | edit session on the version of the connection (normally DEFAULT) |
+| Update OSM Network Dataset | recreates the network from its template, one full build | **Rebuild** (default): the same, between unregistering and registering as versioned; **In place**: edit session on the version of the connection |
 
 Why versioning: Esri's [Create Network Dataset](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/create-network-dataset.htm)
 requires that the feature dataset and its sources are not versioned, and
@@ -41,6 +41,34 @@ versioned data.
 
 Registering needs an exclusive schema lock: close maps, services and other connections that use
 the feature dataset before you run Create OSM Network Dataset.
+
+## Updating
+
+**Update OSM Network Dataset** has two methods in an enterprise geodatabase (parameter
+*Enterprise Geodatabase Update Method*):
+
+| | Rebuild (default) | In place |
+|---|---|---|
+| How | [Unregister As Versioned](https://pro.arcgis.com/en/pro-app/latest/tool-reference/data-management/unregister-as-versioned.htm) (edits of Default compressed to the base tables), save the network's template, delete the network, empty the sources with Truncate Table, write the new roads, recreate the network from the template, one full build, register as versioned again, link turns | delete the old roads row by row and append the new ones in an edit session on the connection's version, incremental build |
+| Exclusive lock | needed: stop services and close maps that use the network | not needed: "Network datasets in enterprise geodatabases support multi-user editing" ([Build Network](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/build-network.htm)) |
+| Other versions | stops with an error if the geodatabase has versions other than Default (unregistering would delete their edits) | kept; reconcile, post and compress afterwards |
+| Riyadh, 330,416 edges, PostgreSQL | 960 s (full build 632 s); 30 of 30 test routes identical to a new network | the row-by-row delete alone ran over 45 minutes and was stopped |
+
+Create on the same data took 930 s, so Rebuild costs about as much as creating the network again.
+
+Al Khobar (18,419 roads, 49 turn restrictions), ArcGIS Pro 3.8, seconds; after each Update the 30
+test routes were identical to those after Create, the feature dataset was versioned again and
+every turn was linked:
+
+| Database | Create | Update, Rebuild | Update, In place |
+|---|---|---|---|
+| PostgreSQL | 362 | 361 | 1,192 |
+| SQL Server | 434 | 461 | 1,546 |
+| Oracle | 166 | 157 | 572 |
+
+With a child version of Default in the geodatabase, Rebuild stopped after 11 s with the
+"versions other than Default" error and changed nothing.
+
 
 The barrier `access` tag is stored in a field called `osm_access`, because `ACCESS` is an
 [Oracle SQL reserved word](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Oracle-SQL-Reserved-Words.html).
