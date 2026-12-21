@@ -119,11 +119,15 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rul
                 urban_density=rules.URBAN_DENSITY_DEFAULT):
     """Yield Edge objects, split at shared nodes (and at split_at node ids), with per-mode times.
 
-    With urban_density, an edge whose first node is in an urban area (density.py) and whose
-    way has no maxspeed gets the urban car speed (rules.URBAN_FACTORS).
+    The car speed of an edge depends on the area class of its first node (rules.area), as
+    Valhalla uses the density of the node an edge leaves. Generic: with urban_density, a way
+    without maxspeed gets the urban speed (rules.URBAN_FACTORS) in urban areas. Measured
+    profiles (Saudi Arabia) always use the rural, suburban or urban table.
     """
-    rel = density.relative_density(ways, ids, lons, lats) if urban_density and len(ids) else None
-    urban_node = (rel > density.URBAN_DENSITY).tolist() if rel is not None else None
+    measured = rules.uses_density(profile)
+    use_density = (urban_density or measured) and len(ids)
+    rel = density.relative_density(ways, ids, lons, lats) if use_density else None
+    areas = [rules.area(profile, d) for d in range(density.MAX_RELATIVE + 1)]
     # how often each node is used: ends count twice so ways always split there
     all_refs = []
     for _, _, refs in ways:
@@ -149,11 +153,11 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rul
         (car, foot, bike), prv = rules.access(tags)
         car_kph = rules.car_speed(tags, profile) if car else 0
         ms = rules.maxspeed(tags)
-        urban_kph = car_kph
-        if rel is not None and car and ms is None and tags.get("highway") in rules.URBAN_FACTORS:
-            urban_kph = rules.car_speed(tags, profile, urban=True)
-        # the first node of an edge decides, as Valhalla uses the density of the node an edge leaves
-        urban = urban_node if urban_kph != car_kph else None
+        speeds = None
+        if rel is not None and car and (measured or (ms is None and tags["highway"] in rules.URBAN_FACTORS)):
+            speeds = {"rural": car_kph, "urban": rules.car_speed(tags, profile, area="urban")}
+            if measured:
+                speeds["suburban"] = rules.car_speed(tags, profile, area="suburban")
         kph = car_kph
         ow = rules.oneway(tags)
         bow = rules.oneway(tags, for_bike=True)
@@ -167,13 +171,13 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rul
                 seg, seg_ids = [], []
                 continue
             if not seg:
-                kph = urban_kph if urban and urban[pos[i]] else car_kph
+                kph = speeds[areas[rel[pos[i]]]] if speeds else car_kph
             seg.append((float(lons[pos[i]]), float(lats[pos[i]])))
             seg_ids.append(int(refs[i]))
             if i > 0 and cnt[i] >= 2 and len(seg) >= 2:
                 yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, kph, ms, ow, bow, min_length, prv)
                 seg, seg_ids = [seg[-1]], [seg_ids[-1]]
-                kph = urban_kph if urban and urban[pos[i]] else car_kph
+                kph = speeds[areas[rel[pos[i]]]] if speeds else car_kph
         if len(seg) >= 2:
             yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, kph, ms, ow, bow, min_length, prv)
 

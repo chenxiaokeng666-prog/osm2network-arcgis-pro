@@ -24,12 +24,12 @@ routing service.
 - **Create and update.** *Create OSM Network Dataset* builds a network in one run;
   *Update OSM Network Dataset* reloads it from a newer extract and keeps its name and travel modes,
   so maps and services that use it keep working.
-- **Routable out of the box.** Car, foot and bicycle access, one-way streets, speeds from OSM
-  tags, and travel modes with sensible defaults.
+- **Routing rules.** The network uses access tags, one-way streets, turn restrictions and
+  [speed profiles](docs/data-model.md#speeds) to estimate travel times.
 - **Built for the Pro version you run.** The network is created from a template that your own
   ArcGIS Pro exports, so it follows that version's schema.
-- **Checked.** *Check OSM Network* solves random routes for every travel mode and reports how many
-  succeed.
+- **Checked.** *Check OSM Network* solves random driving, walking and cycling routes and
+  reports how many succeed.
 
 ![Driving route across Al Khobar on the generated network](docs/images/map-route-driving.png)
 
@@ -249,11 +249,13 @@ How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Limitations
 
-- Traffic, traffic signal delays and time-dependent access (`access:conditional`,
-  `opening_hours`) are not modelled.
-- Speeds come from a per-country profile (Generic or Saudi Arabia): 0.8 × `maxspeed` (0.92 from 100 km/h) where it is
-  tagged, a default per road class elsewhere. Add your country in
-  [`osm2network/rules.py`](osm2network/rules.py).
+- Signal delays are estimates. [Traffic profiles](docs/traffic-profiles.md) use a CSV you
+  supply. The toolbox does not include live traffic or evaluate time-dependent access
+  (`access:conditional`, `opening_hours`).
+- [Car speeds](docs/data-model.md#speeds) estimate travel time. Generic uses 80% of a tagged
+  speed limit or an OSRM road class default. Saudi Arabia uses OpenStreetMapSpeeds measurements
+  by road class and area, even when a speed limit is tagged. Both retain the original limit
+  in `maxspeed_kph` when available.
 - No elevation: connectivity is by shared OSM nodes, so bridges and tunnels connect only where
   OSM says they do.
 - The built-in readers are pure Python. Large countries take minutes and a lot of memory; clip
@@ -291,8 +293,10 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## Credits and data licence
 
-OSM2Network is an independent implementation for ArcGIS Pro. Default speeds are adapted from the
-[OSRM](https://github.com/Project-OSRM/osrm-backend) profiles.
+OSM2Network is an independent implementation for ArcGIS Pro. Generic uses defaults from
+[OSRM](https://github.com/Project-OSRM/osrm-backend). Saudi Arabia uses
+[OpenStreetMapSpeeds](https://github.com/OpenStreetMapSpeeds/schema) measurements and
+[Valhalla](https://github.com/valhalla/valhalla) road density classes. See [NOTICE](NOTICE).
 
 Map data in the screenshots and in the test extract is © OpenStreetMap contributors, available
 under the [Open Database License](https://www.openstreetmap.org/copyright). Networks you build
