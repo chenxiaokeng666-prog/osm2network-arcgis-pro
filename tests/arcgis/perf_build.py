@@ -64,7 +64,9 @@ def instrument():
     timed(E, "build_edges", "split ways into edges + speeds", materialize=True)
     timed(E, "keep_largest_components", "keep largest connected network")
     timed(E, "build_turns", "build turn features")
-    timed(ops, "_write_edges_wgs84", "edges to WGS84 scratch FC (incl. split/components/insert)")
+    timed(ops, "_make_edges", "split + speeds + connected network (incl. the two above)")
+    timed(ops, "_insert_edges", "write edges (insert cursor, projected on insert)")
+    timed(ops, "_new_roads_fc", "create roads feature class + fields")
     timed(ops, "_load_extras", "write barriers + turns")
     timed(ops, "add_indexes", "attribute indexes")
     timed(ops, "_export_template", "export base template")
@@ -144,6 +146,17 @@ def main(osm_file, work, label, profile="Generic", time_zone="UTC"):
     result["update_s"] = round(time.perf_counter() - t, 2)
     result["update_stages"] = dict(STAGES)
     result["gdb_mb_after_update"] = round(gdb_size(gdb) / 1e6, 1)
+    # the network after Update must have the same schema as after Create
+    after = discover(nd, work, label + "_after_update")
+    with open(os.path.join(work, label + "_template.xml"), encoding="utf-8-sig") as f:
+        t_create = f.read()
+    with open(os.path.join(work, label + "_after_update_template.xml"), encoding="utf-8-sig") as f:
+        t_update = f.read()
+    # ids and stamps that a re-created network dataset gets anew
+    volatile = r"<(DSID|ClassID|BuildTime)>[^<]*<|<Key>ClientTag</Key><Value[^>]*>[^<]*<"
+    result["template_same_after_update"] = re.sub(volatile, "", t_create) == re.sub(volatile, "", t_update)
+    result["template_tags_after_update"] = after["template_tags"]
+    result["travel_modes_after_update"] = sorted(arcpy.nax.GetTravelModes(nd).keys())
 
     out = os.path.join(work, label + "_build.json")
     with open(out, "w") as f:

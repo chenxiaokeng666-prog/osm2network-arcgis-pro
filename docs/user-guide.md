@@ -22,12 +22,61 @@ an extract of Al Khobar, Saudi Arabia, following these steps exactly.
 | You need | Notes |
 |---|---|
 | ArcGIS Pro 3.x | Tested on 3.7 and 3.8 |
+| A geodatabase | A file geodatabase, or an enterprise geodatabase in PostgreSQL, SQL Server or Oracle (see [Tested geodatabases](#tested-geodatabases)) |
 | Network Analyst extension | Needed to create, update and check the network. Importing roads works without it |
+| License level | Basic for a file geodatabase, Standard or Advanced for an enterprise geodatabase (see [Licensing](#licensing)) |
 | An OpenStreetMap extract | `.osm.pbf` (recommended) or `.osm` XML. Start with a small area |
 | A local folder for your data | The examples use `C:\GIS` |
 
 The toolbox needs no extra Python packages and no other software. Apart from the optional
 **1. Download OSM Extract** tool, it does not connect to the internet.
+
+### Tested geodatabases
+
+| Geodatabase | DBMS and version | Geodatabase release | ArcGIS Pro | Create | Check | Update |
+|---|---|---|---|---|---|---|
+| File geodatabase | (none) | (file) | 3.8 | Passed | Passed | Passed |
+| File geodatabase | (none) | (file) | 3.7 | Passed (Monaco) | Passed (Monaco) | Not tested |
+| Enterprise | PostgreSQL 18.7 with PostGIS 3.7.0 | 12.2 | 3.8 | Passed | Passed | Passed |
+| Enterprise | Microsoft SQL Server 2022 (16.0, CU27) | 12.2 | 3.8 | Passed | Passed | Passed |
+| Enterprise | Oracle AI Database 26ai Free (23.26.3) | 12.2 | 3.8 | Passed | Passed | Passed |
+
+Create, Check and Update were run with the Al Khobar extract; every check solved all of its
+routes. For enterprise geodatabases see [Enterprise geodatabases](enterprise-geodatabases.md).
+
+### Licensing
+
+| Tool | Network Analyst | ArcGIS Pro level, file geodatabase | ArcGIS Pro level, enterprise geodatabase |
+|---|---|---|---|
+| Check OSM Data Quality | no | Basic | Standard to save the problems in it |
+| 1. Download OSM Extract | no | Basic | (writes a file) |
+| 2. Import OSM Roads | no | Basic | Standard |
+| 3. Add OSM Attribute Indexes | no | Basic | Basic |
+| 4. Build OSM Network Dataset, Create OSM Network Dataset | yes | Basic | Standard |
+| Update OSM Network Dataset | yes | Basic | Standard |
+| Check OSM Network | yes | Basic | Standard to save the routes in it |
+| Publish OSM Routing Services | yes | Basic | Basic |
+
+Where these come from in the Esri documentation:
+
+- The **Network Analyst** extension is required at every license level by
+  [Create Network Dataset](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/create-network-dataset.htm),
+  [Create Network Dataset From Template](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/create-network-dataset-from-template.htm),
+  [Build Network](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/build-network.htm) and
+  [Dissolve Network](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/dissolve-network.htm). The toolbox also needs it to solve
+  routes (Check OSM Network) and to share network analysis services. The tools that need it are
+  turned off in ArcGIS Pro when the extension is not available.
+- **Standard** (or Advanced) is required to create or delete feature classes, feature datasets,
+  tables or other items in an enterprise geodatabase
+  ([ArcGIS Pro license levels](https://pro.arcgis.com/en/pro-app/latest/get-started/license-levels.htm), "Create enterprise geodatabases and modify schema"), and by
+  [Register As Versioned](https://pro.arcgis.com/en/pro-app/latest/tool-reference/data-management/register-as-versioned.htm) (Basic: No), which Create and
+  Update use in an enterprise geodatabase. In a file geodatabase every tool runs with Basic.
+- **Publishing** also needs the Network Analyst extension licensed on the ArcGIS Server site that
+  hosts the services ([Publish routing services](https://enterprise.arcgis.com/en/server/latest/develop/windows/publishing-routing-services.htm));
+  see [Publish routing services](publish-routing-services.md).
+
+Testing used ArcGIS Pro Advanced with Network Analyst. The Basic and Standard columns follow the
+Esri licensing pages above and have not been run separately.
 
 ## Step 1. Download the toolbox
 
@@ -141,8 +190,9 @@ database connection file (`.sde`). See [Enterprise geodatabases](enterprise-geod
    | Overwrite Existing Feature Dataset | Tick to replace an earlier run in the same geodatabase |
    | Keep Only the Largest Connected Network | Leave ticked. It stops routes from failing on small isolated pieces of road. See [how it works](how-it-works.md#largest-connected-network) |
    | Time Zone | The Windows time zone of the roads, for example `Arab Standard Time` for Saudi Arabia. Times of day in analyses are read in this time zone. Default `UTC` |
-   | Car Speed Profile | The car speeds used where a road has no usable `maxspeed` tag: `Generic` (default) or `Saudi Arabia`. Tagged speed limits always take precedence |
+   | Car Speed Profile | `Generic` (default) uses 80% of the tagged speed limit or a road class default. `Saudi Arabia` uses [measured speeds by road class and area](data-model.md#speeds), even on roads with `maxspeed` |
    | Traffic Profiles | Empty (default) for free-flow times. A profile CSV (an hourly speed factor for each weekday, from data you are licensed to use) makes Driving times depend on the hour and the day of the week. See [traffic profiles](traffic-profiles.md) |
+   | Slow Untagged Roads in Urban Areas | In `Generic`, leave this checked to reduce speeds on untagged urban roads. `Saudi Arabia` always uses [road density](data-model.md#urban-density) |
 
 3. Click **Run**. When the tool finishes, the network dataset is added to the map.
 
@@ -229,8 +279,11 @@ Esri's documentation for your Enterprise version.
 
 ## Step 8. Update the network with newer data
 
-OpenStreetMap changes every day. To refresh a network without rebuilding maps, models and
-services around it:
+**Upgrading an existing network?** Update refreshes road speeds using the selected profile
+and preserves the existing network template. To adopt new turn delays and travel modes, run
+**Create OSM Network Dataset** in a new geodatabase and check routes before switching over.
+
+To refresh the roads while keeping the existing network settings, follow these steps.
 
 1. Download a newer extract of the **same area** (step 3).
 2. Stop any service that uses the network, and close attribute tables or edit sessions on the
@@ -245,6 +298,7 @@ services around it:
    | New OSM File | The newer `.osm.pbf` or `.osm` file |
    | Keep Only the Largest Connected Network | Leave ticked |
    | Car Speed Profile | The same profile you used when you created the network |
+   | Slow Untagged Roads in Urban Areas | The same setting you used when you created the network |
 
 4. Click **Run**. The tool replaces the rows of `Roads` with the roads from the new file, in the
    same coordinate system, and rebuilds the network. The network dataset, its attributes, travel
@@ -305,8 +359,9 @@ the URL you give it.
 **Which ArcGIS Pro versions are supported?** 3.x. The network is created from a template that
 your own ArcGIS Pro exports at run time, so it follows the schema of the version you run.
 
-**Are turn restrictions or traffic included?** Not yet. See the limitations in the
-[README](../README.md#limitations).
+**Are turn restrictions or traffic included?** The toolbox imports turn restrictions with a
+single via node. It applies delays at traffic controls and can use a
+[traffic profile CSV](traffic-profiles.md) that you supply.
 
 **Can I change the speeds?** Yes. Default speeds per road class are in
 [`osm2network/rules.py`](../osm2network/rules.py). Change them and run **Create** or **Update**

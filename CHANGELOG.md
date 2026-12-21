@@ -6,22 +6,44 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-- Support additional country-specific `maxspeed` zone codes (`GB`, `DE`, `FR`, `RU`) in `parse_maxspeed()`.
+### Added
+- Read more [OSM speed codes](docs/data-model.md#country-speed-codes) for Germany, France
+  and Russia when calculating road speed limits and travel times.
 
 ### Changed
-- Create and Update read OSM files and prune islands faster, with identical output: node lookup
-  by binary search instead of `np.isin`, and strongly connected components with
-  `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
-  Python stages for the Riyadh benchmark extract: 24.7 s -> 13.4 s.
-- The barrier field for the OSM `access` tag is now `osm_access` (`ACCESS` is reserved in Oracle).
-  Update OSM Network Dataset still fills networks made by 0.1.x, which call it `access`.
-- An intermediate dataset that cannot be deleted (locked by another process) now gives a warning
-  instead of failing the tool.
-- User guide: new ArcGIS Pro 3.8 screenshots of the current tools on Al Khobar (Time Zone, Car
-  Speed Profile and Check OSM Data Quality are now visible), updated run numbers and route
-  results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
+- The release badge in the README now shows the latest GitHub release automatically.
+
+## [0.2.0] - 2026-12-21
+
+Choose a [car speed profile](docs/data-model.md#speeds) when creating or updating a network.
+Update refreshes the road speeds and keeps the existing network template. To use the new turn
+delays and travel modes, [create a new network](docs/user-guide.md#step-8-update-the-network-with-newer-data)
+in a separate geodatabase and check your routes before switching over.
 
 ### Added
+- Check OSM Data Quality (and `tools/od_benchmark.py quality`) checks more: the share of driving
+  km whose direction is tagged or implied (`oneway=*`, `junction=roundabout`, `highway=motorway`,
+  as on the OSM wiki page Key:oneway), roads that cross on the same level without a shared node
+  (Key:layer), turn restriction relations with an unknown value, wrong member count or a from/to
+  way that does not end at the via node (Relation:restriction), and random trips timed both ways
+  where one direction takes more than twice as long (one-way roads on the faster route are listed
+  to review). New issue types: `crossing_no_node`, `crossing_no_node_other`,
+  `restriction_invalid`, `oneway_suspect`.
+- **Driving Side** parameter (Right, Left) on Create OSM Network Dataset and 4. Build OSM Network
+  Dataset: with Left, the right and left turn delays swap (left-hand traffic, as in OSRM).
+- More maxspeed zone codes from the OSM wiki "Default speed limits" table: `GB:nsl_single`,
+  `GB:nsl_dual`, `GB:nsl_restricted`, `GB:motorway`, `DE:*`, `FR:*`; a zone code in
+  `maxspeed:type` or `source:maxspeed` is read when `maxspeed` has no number.
+- **Slow Untagged Roads in Urban Areas** applies Valhalla's urban speed factors to
+  untagged roads in Generic. Saudi Arabia uses road density regardless of this setting.
+- The Benchmark workflow covers cities in several countries (`benchmarks/cities.csv`): Al Khobar,
+  Riyadh, Dubai, London, Berlin, Washington DC, Singapore and Cairo. Each city has its own
+  pinned extract, speed profile and OD file.
+- Travel modes for alternative routes: **Driving Avoiding Highways** (new restriction **Driving:
+  Avoid Limited Access Roads**, avoid medium as in Esri's services; new field `limited`) and
+  **Driving With Hierarchy**. `docs/data-model.md` also shows how a service finds an
+  alternative to any route with a scaled-cost line barrier; `tests/arcgis/alternatives_test.py`
+  checks both in ArcGIS Pro.
 - Contributor guide: how to find starter issues (`good first issue`, `help wanted`,
   `no-arcgis-needed`, `needs-arcgis-pro` labels), how changes that need ArcGIS Pro are tested by
   maintainers before merge, and a link to Discussions for questions and ideas.
@@ -30,20 +52,10 @@ All notable changes are listed here. The format follows
   Matrix with documented `arcpy.nax` settings, percentiles over interleaved rounds, hierarchy
   cost vs the exact solution), `perf_variants.py` (Dissolve Network, Compact) and
   `perf_write.py` (feature write and delete methods).
-
-### Removed
-- Spec Kit scaffolding (`.specify/`, `.claude/`): local tooling, not part of the project.
-
-### Fixed
-- The Release badge in the README is static again (v0.1.1): the automatic badge showed
-  "no releases or repo not found" while the repository is private.
-
-### Added
 - **Traffic signals, stop and give-way signs and pedestrian crossings** become points in
   `Roads_Barriers` with a car delay per Car Speed Profile: OSRM's values in Generic, signals 20 s
   (HCM level-of-service B/C) in Saudi Arabia. Signal nodes of one divided-road junction share the
   delay. Sources in `docs/data-model.md`.
-- The Driving travel modes use the hierarchy, as Esri's driving modes do.
 - Restrictions **Driving: Avoid Unpaved Roads** (in the Driving modes), **Driving: Avoid Toll
   Roads** (for custom modes) and **Walking: Avoid Stairways**. Unpaved roads are also slower (OSRM surface and tracktype speeds).
 - Directions in Arabic and English: street names from `name:ar` and `name:en` (fields `name_ar`,
@@ -88,30 +100,84 @@ All notable changes are listed here. The format follows
   `type=restriction` relations with a via node become `Roads_Turns`, restricted turns for
   driving and cycling. Update OSM Network Dataset refills both.
 - **Car Speed Profile** parameter (Generic, Saudi Arabia) on Create OSM Network Dataset, Update
-  OSM Network Dataset and 1. Import OSM Roads.
+  OSM Network Dataset and 2. Import OSM Roads.
 - Private roads (`access=private|destination|delivery|customers|permit|residents`) are now open
   but avoided (`Avoid Private Roads` restrictions, usage avoid high), so addresses inside gated
   compounds can be reached while routes do not cut through them. New fields `car_prv`,
   `foot_prv`, `bike_prv`.
 - **Driving Distance** travel mode (shortest path by car).
-- **Turn delays** on `DriveTime` with ArcGIS Pro's Turn Category evaluator: right 2 s, left 7 s
-  (12 s onto a major road), U-turn 20 s, by road category from the hierarchy.
+- **Turn delays** on `DriveTime` use the Turn Category evaluator across all road classes.
+  For right-hand traffic, right turns add 2 s, left turns 7 s, U-turns 20 s and straight
+  movements 0 s.
 - Pedestrian squares (`highway=pedestrian` + `area=yes`) are walked along their outline.
 - Barriers closed to a mode cut that mode's network in **Keep Only the Largest Connected
   Network**, so the roads behind a locked gate are closed instead of left unreachable.
 
 ### Changed
+- Update OSM Network Dataset in an enterprise geodatabase rebuilds the network by default, as in
+  a file geodatabase: it unregisters versioning, recreates the network from its own template,
+  builds it in full and registers it again (Riyadh on PostgreSQL, about 17 minutes, identical routes).
+  The old in-place reload (row-by-row delete in an edit session; over 45 minutes for the delete
+  alone on Riyadh) stays available as the In place method for services that cannot stop.
+- Results are exact by default: no speed setting may change them. The Driving, Driving Distance
+  and Driving Avoiding Highways travel modes no longer use the hierarchy, and the service
+  definition from Publish OSM Routing Services makes standard service area polygons again.
+  The faster settings stay available: **Driving With Hierarchy** (which replaces Driving
+  Without Hierarchy) and generalized polygons on request.
+- Create and Update write the roads straight into the projected feature class: the insert cursor
+  projects the WGS 84 geometry, so the scratch feature class, the Project tool and (in Update on
+  a file geodatabase) the Append tool are gone. Schema fields are added with one Add Fields call
+  per feature class. Riyadh (Pro 3.8): Create 118 s -> 100 s, Update 142 s -> 120 s.
+- **Saudi Arabia** now uses measured OpenStreetMapSpeeds values for rural, suburban and
+  urban roads, including links, service roads and roundabouts. A tagged speed limit remains
+  available in `maxspeed_kph`. It does not override the measured speed.
+- **Generic** uses OSRM road class defaults or 80% of the tagged speed. For `maxspeed=none`,
+  the result is 112 km/h (80% of 140). The default for an unknown country's motorway zone
+  is 130 km/h before reduction. See [Speeds](docs/data-model.md#speeds).
+- The regression benchmark now uses these profiles for the same 1,500 trips. Median modelled
+  speeds changed from 59.7 to 44.1 km/h in Riyadh and from 53.7 to 43.9 km/h in Al Khobar.
+- Update OSM Network Dataset is much faster on file geodatabases. It saves the network's own
+  template, deletes the network dataset, empties the roads, barriers and turns with Truncate
+  Table and recreates the network from the template with the same name before one full build.
+  Before, it deleted every road row by row in an edit session and then rebuilt the whole
+  extent incrementally (Riyadh, 329k edges: 71 minutes).
+- Create and Update build the network once when there are no turn restrictions; the second,
+  full build only runs to link turns.
+- Create removes its temporary template folder when it finishes.
+- Measurements and the reasoning for each default: [Performance](docs/performance.md).
+- Create and Update read OSM files and prune islands faster, with identical output: node lookup
+  by binary search instead of `np.isin`, and strongly connected components with
+  `scipy.sparse.csgraph` (shipped with ArcGIS Pro; the pure-Python search is the fallback).
+  Python stages for the Riyadh benchmark extract: 24.7 s -> 13.4 s.
+- The barrier field for the OSM `access` tag is now `osm_access` (`ACCESS` is reserved in Oracle).
+  Update OSM Network Dataset still fills networks made by 0.1.x, which call it `access`.
+- An intermediate dataset that cannot be deleted (locked by another process) now gives a warning
+  instead of failing the tool.
+- User guide: new ArcGIS Pro 3.8 screenshots of the current tools on Al Khobar (Time Zone, Car
+  Speed Profile and Check OSM Data Quality are now visible), updated run numbers and route
+  results, the Time Zone and Car Speed Profile parameters, and the Driving Distance travel mode.
 - Private gates (`access=private|destination|...`) are open but avoided, like private roads, so
   addresses inside gated compounds can be reached. Locked gates stay closed.
-- A tagged `maxspeed` now gives 0.8 × maxspeed (0.92 from 100 km/h) up to a ceiling per road class. Before, it could
-  only lower the class default, so a motorway signed 120 km/h was routed at 90.
-- `maxspeed` parsing reads `50km/h`, `knots`, `60;80`, zone codes such as `SA:urban`, `walk`,
-  `none` and `maxspeed:forward/backward`. Parking aisles and driveways are driven at half speed,
-  roundabouts at most 25 km/h.
+- `maxspeed` parsing supports `50km/h`, knots, multiple values, zone codes, `walk`,
+  `none` and directional limits. Generic halves speeds for parking aisles and driveways.
 - Access follows the most specific tag (`motorcar` > `motor_vehicle` > `vehicle` > `access`;
   `bicycle` > `vehicle` > `access`). `psv`, `bus`, `taxi`, `emergency`, `military` close a road to
   cars (bus and taxi only for vehicles); `vehicle=no` now closes it to bicycles; `motorroad=yes`
   closes it to walking and cycling; `oneway=reversible` closes it to cars.
+
+### Fixed
+- Turn restrictions on long road segments now link to the network. A turn's first and last
+  vertex were the middle of the segment next to the junction; on a segment a few hundred meters
+  long that point, interpolated in longitude/latitude, lies more than the XY tolerance off the
+  projected edge, so Build Network reported "could not be snapped to a network edge" (4 of
+  1,620 restrictions in Saudi Arabia). The vertices are now 1 m from the junction.
+- Check OSM Data Quality no longer fails on a turn restriction whose only member is a via node
+  off the roads (found on the whole of Saudi Arabia).
+- Publish OSM Routing Services no longer fails with ERROR 000647 when the output folder is a
+  relative path.
+
+### Removed
+- Spec Kit scaffolding (`.specify/`, `.claude/`): local tooling, not part of the project.
 
 ## [0.1.1] - 2026-12-19
 
@@ -163,6 +229,7 @@ First release.
   template exported by ArcGIS Pro 3.7, ZIP build), an ArcGIS Pro smoke test covering create,
   check and update, and GitHub Actions CI.
 
-[Unreleased]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/iiiMohammed/osm2network-arcgis-pro/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/tag/v0.1.0

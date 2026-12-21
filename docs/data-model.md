@@ -28,15 +28,16 @@ Names in *italics* below are tool defaults; you can change the feature dataset a
 | `ref` | Text | OSM `ref` (road number) |
 | `oneway` | Text | Allowed car direction relative to the line: `FT` (with the line), `TF` (against), `B` (both) |
 | `bike_oneway` | Text | Same for bicycles; honours `oneway:bicycle=no` and contra-flow `cycleway=opposite*` |
-| `maxspeed_kph` | Double | Parsed OSM `maxspeed` in km/h (`mph`/`knots` converted, lowest of a `;` list, zone codes such as `SA:urban`, else lower of `maxspeed:forward/backward`), empty if not tagged |
+| `maxspeed_kph` | Double | Parsed OSM `maxspeed` in km/h (`mph`/`knots` converted, lowest of a `;` list, zone codes such as `SA:urban` or `GB:nsl_single`, else lower of `maxspeed:forward/backward`, else a zone code in `maxspeed:type` or `source:maxspeed`), empty if not tagged. See [country speed codes](#country-speed-codes) |
 | `car_kph` | Double | Car speed used (see [Speeds](#speeds)) |
 | `car_ok`, `foot_ok`, `bike_ok` | Short | 1 if the mode may use the edge. With **Keep Only the Largest Connected Network**, 0 also for edges outside that mode's largest connected network |
 | `car_prv`, `foot_prv`, `bike_prv` | Short | 1 if the edge is private for that mode (`private`, `destination`, `delivery`, `customers`, `permit`, `residents`): usable, but avoided |
 | `length_m` | Double | Geodesic length in metres |
 | `car_min`, `walk_min`, `bike_min` | Double | Travel time in minutes; empty when the mode is not allowed |
 | `roundabout` | Short | 1 on `junction=roundabout` (road class 5 in directions) |
-| `unpaved` | Short | 1 when `surface` is in the unpaved group of the [OSM wiki Key:surface](https://wiki.openstreetmap.org/wiki/Key:surface) or `tracktype` is grade2-grade5. Car speed is capped by surface and tracktype as in the [OSRM car profile](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/car.lua) (`surface_speeds`, `tracktype_speeds`: gravel 40 km/h, earth 20, sand 20, mud 10, grade3 30, ...) |
+| `unpaved` | Short | 1 when `surface` is in the unpaved group of the [OSM wiki Key:surface](https://wiki.openstreetmap.org/wiki/Key:surface) or `tracktype` is grade2-grade5. Car speed is capped by surface and tracktype as in the [OSRM car profile](https://github.com/Project-OSRM/osrm-backend/blob/c694f3e9cf8c389b7fe20fdc3740ca91aca91618/profiles/car.lua) (`surface_speeds`, `tracktype_speeds`: gravel 40 km/h, earth 20, sand 20, mud 10, grade3 30, ...) |
 | `toll` | Short | 1 on `toll=yes` |
+| `limited` | Short | 1 on a limited access road: `highway=motorway`, `motorway_link`, or `motorroad=yes` ([OSM wiki: Key:motorroad](https://wiki.openstreetmap.org/wiki/Key:motorroad)) |
 | `name_ar`, `name_en` | Text | Street names for directions: `name:ar` / `name:en`, each falling back to `name` |
 | `lang_ar`, `lang_en` | Text | `ar` and `en`, the language of those names for directions |
 
@@ -69,36 +70,115 @@ The most specific access tag wins: for cars `motorcar`, then `motor_vehicle`, `v
 ## Speeds
 
 Car speeds come from a **Car Speed Profile** (a parameter of Create OSM Network Dataset, Update
-OSM Network Dataset and 1. Import OSM Roads). Each profile has, per road class, a **default**
-used when the way has no `maxspeed`, and a **ceiling**. A tagged `maxspeed` gives
-**0.8 × maxspeed**, or **0.92 × maxspeed** from 100 km/h (traffic keeps close to the limit on
-fast roads, while urban roads also lose time at junctions; OSRM uses 0.8), never above
-the ceiling, which also guards against mistags such as `maxspeed=90` on a residential street.
-`maxspeed=none` gives the ceiling. Then `service=parking_aisle|driveway|alley|drive-through` is
-halved and roundabouts are limited to 25 km/h; the minimum is 5 km/h. The tables are in
-[`osm2network/rules.py`](../osm2network/rules.py) (`SPEED_PROFILES`).
+OSM Network Dataset and 2. Import OSM Roads). The speed tables are in [`osm2network/rules.py`](../osm2network/rules.py).
 
-| `highway` | Generic default | Generic ceiling | Saudi Arabia default | Saudi Arabia ceiling |
-|---|---|---|---|---|
-| motorway | 90 | 120 | 90 | 120 |
-| motorway_link | 45 | 70 | 50 | 60 |
-| trunk | 85 | 110 | 70 | 100 |
-| trunk_link | 40 | 60 | 40 | 50 |
-| primary | 65 | 90 | 55 | 80 |
-| primary_link | 30 | 50 | 30 | 40 |
-| secondary | 55 | 80 | 45 | 65 |
-| secondary_link | 25 | 45 | 30 | 40 |
-| tertiary | 40 | 65 | 35 | 55 |
-| tertiary_link | 20 | 40 | 30 | 40 |
-| unclassified | 25 | 55 | 30 | 50 |
-| residential | 25 | 45 | 25 | 40 |
-| living_street | 10 | 15 | 10 | 10 |
-| service | 15 | 25 | 15 | 15 |
+**Generic** uses speed defaults from the OSRM car profile
+([`profiles/car.lua`](https://github.com/Project-OSRM/osrm-backend/blob/c694f3e9cf8c389b7fe20fdc3740ca91aca91618/profiles/car.lua)):
+a tagged `maxspeed` gives **0.8 × maxspeed** (`speed_reduction`), `maxspeed=none` 140 km/h
+× 0.8, and a way without `maxspeed` the class default below (slower in urban areas, see
+[Urban density](#urban-density)). `service=parking_aisle|driveway|alley|drive-through` is halved
+(the toolbox applies OSRM's `service_penalties` to speed). Generic has no extra road-class or roundabout cap.
 
-*Generic* defaults are those of the OSRM car profile. *Saudi Arabia* follows the legal limits
-(urban 50, rural 120, some highways 140 km/h) and observed city speeds (OpenStreetMapSpeeds,
-SA and Eastern Province), which are well below the limits. Add a profile for your country by
-adding a table to `SPEED_PROFILES`.
+| `highway` | Generic default (km/h) |
+|---|---|
+| motorway | 90 |
+| motorway_link | 45 |
+| trunk | 85 |
+| trunk_link | 40 |
+| primary | 65 |
+| primary_link | 30 |
+| secondary | 55 |
+| secondary_link | 25 |
+| tertiary | 40 |
+| tertiary_link | 20 |
+| unclassified | 25 |
+| residential | 25 |
+| living_street | 10 |
+| service | 15 |
+
+**Saudi Arabia** uses measured speeds from
+[OpenStreetMapSpeeds](https://github.com/OpenStreetMapSpeeds/schema/blob/c9c6872d5ec656f5d290944b44eb1a103ed539fa/default_speeds.json) (`default_speeds.json`,
+the `SA` entry, MIT licence). The toolbox uses the density classes from
+[Valhalla's speed assigner](https://github.com/valhalla/valhalla/blob/266e7d5da262cba675e2170904cc20e8c14b9a5e/src/mjolnir/speed_assigner.h).
+
+1. The edge's first node is **rural**, **suburban** (road density above 5) or **urban** (above
+   10), with the road density of [Urban density](#urban-density). This profile always uses
+   density, whatever the Slow Untagged Roads in Urban Areas parameter says.
+2. The speed is the table value for that area and the Valhalla road class (`living_street` is a
+   residential road, `service` and other roads are class 7): a driveway, alley, parking aisle or
+   drive-through value for those `service` roads; for links, the *exiting* value when the link is
+   signposted (`destination`, `destination:ref`, `destination:street`, `destination:ref:to`,
+   `junction:ref`) and the *turning* value otherwise; the roundabout value on `junction=roundabout`;
+   otherwise the road value. For a missing Saudi value the toolbox uses the corresponding
+   world value, for example 11 km/h for an urban driveway.
+3. A tagged `maxspeed` does not change the speed, as in Valhalla, where the configured speed
+   replaces the speed from `maxspeed`.
+
+| `highway` | rural | suburban | urban |
+|---|---|---|---|
+| motorway | 113 | 85 | 72 |
+| trunk | 85 | 57 | 40 |
+| primary | 66 | 44 | 30 |
+| secondary | 47 | 34 | 28 |
+| tertiary | 34 | 31 | 25 |
+| unclassified | 27 | 22 | 19 |
+| residential, living_street | 17 | 17 | 16 |
+| service | 14 | 14 | 13 |
+
+Links, roundabouts and service roads have their own rows in `rules.MEASURED_SPEEDS`.
+Both profiles then apply the OSRM surface and tracktype caps. Add a
+country by adding its OpenStreetMapSpeeds entry to `MEASURED_SPEEDS` and a name to
+`SPEED_PROFILES`.
+
+### Country speed codes
+
+The toolbox recognises selected [OSM speed codes](https://wiki.openstreetmap.org/wiki/Key:maxspeed#Implicit_maxspeed_values)
+for SA, GB, DE, FR and RU. A numeric `maxspeed` takes priority over a zone in `maxspeed:type` or
+`source:maxspeed`. For example, `maxspeed=130` with `maxspeed:type=RU:motorway` gives
+`maxspeed_kph=130`. With only the zone code, the field holds 110.
+
+- [Germany](https://wiki.openstreetmap.org/wiki/Key:maxspeed:type#Germany) uses `DE:zone20` (20 km/h),
+  `DE:zone30` and `DE:bicycle_road` (30 km/h). For `DE:living_street` the toolbox estimates
+  walking speed at 6 km/h, as for `maxspeed=walk`. The speed code does not grant vehicle access.
+- [France](https://wiki.openstreetmap.org/wiki/Key:maxspeed:type#France) uses `FR:zone30` (30 km/h).
+- [Russia](https://wiki.openstreetmap.org/wiki/RU:Key:maxspeed) uses `RU:urban` (60 km/h),
+  `RU:rural` (90 km/h), `RU:motorway` (110 km/h) and `RU:living_street` (20 km/h).
+
+### Urban density
+
+In **Generic**, with **Slow Untagged Roads in Urban Areas** (a parameter of Create OSM Network Dataset, Update
+OSM Network Dataset and 2. Import OSM Roads, on by default) roads without `maxspeed` are slower in
+built-up areas. This is Valhalla's method ([`docs/docs/concepts/speeds.md`](https://github.com/valhalla/valhalla/blob/master/docs/docs/concepts/speeds.md),
+"Road density adjustment"; code in `src/mjolnir/graphenhancer.cc` and `src/mjolnir/speed_assigner.h`):
+
+1. Every road segment adds its length to both of its nodes. Roads are the car road classes,
+   their links and `service` roads, but not living streets, driveways, parking aisles,
+   drive-throughs, tracks or paths (Valhalla's `NodeRoadlengths`).
+2. Nodes fall into grid cells of 2^14 × 10^-7 degrees (about 180 m north-south). The density of a
+   cell is the road length in all cells within 2 km divided by their area, in km per km²
+   (`BuildDensityIndex`). The relative density is round(0.7 × density), at most 15.
+3. A node is urban when its relative density is above 8 (`kMaxRuralDensity`), that is from
+   about 12 km of road per km².
+4. An edge whose first node is urban and whose way has no `maxspeed` gets its class default ×
+   the factor below: Valhalla's urban speed for the road class (`urban_rc_speed`) over its
+   default speed (`lua/graph.lua` `default_speed`). Untagged `motorway_link`, `trunk_link` and
+   `primary_link` get 0.8 / 0.85 (`kRampDensityFactor` / `kRampFactor`). The surface and tracktype caps still apply.
+
+| `highway` | Factor | Valhalla urban / default (km/h) |
+|---|---|---|
+| motorway | 0.85 | 89 / 105 |
+| trunk | 0.81 | 73 / 90 |
+| primary | 0.76 | 57 / 75 |
+| secondary | 0.82 | 49 / 60 |
+| tertiary | 0.80 | 40 / 50 |
+| unclassified | 0.88 | 35 / 40 |
+| residential | 0.86 | 30 / 35 |
+| service | 0.80 | 20 / 25 |
+| motorway_link, trunk_link, primary_link | 0.94 | 0.8 / 0.85 |
+
+Living streets and `service=parking_aisle|driveway|alley|drive-through` keep their speed (Valhalla
+gives them fixed speeds). Roads near the edge of the extract have less road around them, so they
+count as less dense: use an extract a few km larger than the area you route in.
 
 Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 
@@ -120,38 +200,60 @@ Walking is 5 km/h and cycling 15 km/h (6 km/h when pushing).
 | `Cycling: Avoid Private Roads` | Restriction (avoid high, ×5) | | `bike_prv` |
 | `Driving: Avoid Unpaved Roads` | Restriction (avoid high, ×5) | | `unpaved` |
 | `Driving: Avoid Toll Roads` | Restriction (avoid medium, ×2) | | `toll`; in no travel mode by default, add it to a custom one |
+| `Driving: Avoid Limited Access Roads` | Restriction (avoid medium, ×2, Esri's default) | | `limited`; used by Driving Avoiding Highways |
 | `Walking: Avoid Stairways` | Restriction (avoid high, ×5) | | `highway=steps` |
 | `RoadClass` | Descriptor | | `highway`: 5 roundabout, 2 motorway/trunk, 3 links, 6 primary/secondary, 1 other (used by directions) |
 | `Hierarchy` | Hierarchy | | `highway`: 1 motorway/trunk, 2 primary/secondary, 3 other (links take their road's level) |
 | `TimeZoneID` | Descriptor | | constant 1, the row of the `TimeZones` table (only when a time zone is set) |
 
-**Turn delays.** `DriveTime` adds turn delays (ArcGIS Pro's Turn Category evaluator) at every
-turn between two roads, by turn angle and by road category from the `Hierarchy` attribute,
-asymmetric for right-hand traffic like OSRM's turn model: right 2 s (3 s onto a major road),
-left 7 s (12 s from a local street onto a major road), straight across a major road 5-6 s, and
-U-turns 20 s. U-turns are not made prohibitive because a median U-turn is often the only legal
-way to turn left on Saudi divided roads.
-This keeps driving routes off zig-zag paths through residential grids and makes times more
-realistic. Walking, cycling and Driving Distance have no turn delays.
+**Turn delays.** The ArcGIS Pro Turn Category evaluator adds fixed delays to `DriveTime`.
+For right-hand traffic the toolbox uses 2 s for right turns and 7 s for left turns. These
+approximate [OSRM's car turn model](https://github.com/Project-OSRM/osrm-backend/blob/c694f3e9cf8c389b7fe20fdc3740ca91aca91618/profiles/car.lua#L605-L654)
+at a 90° junction, including the wait for oncoming traffic on a left turn. Straight movements
+add 0 s. For U-turns the toolbox uses the fixed 20 s `u_turn_penalty`. Each category has
+the same delay across all road classes. Walking, cycling and Driving Distance have no turn delays.
+
+With **Driving Side** = Left (the United Kingdom, Japan, Australia, India, ...) the right and left
+turn delays swap, because the turn across oncoming traffic is then the right turn, as in OSRM's
+car profile, which mirrors its turn bias and oncoming-turn penalty for left-hand driving.
 
 Directions read street names from `name_ar` (Arabic), then `name_en` (English), then `ref`;
 each name carries its language, so directions in Arabic or English pick the matching name. The **Time Zone** parameter writes a
 one-row `TimeZones` table (field `MSTIMEZONE`, a Windows time zone name such as
 `Arab Standard Time`) at the root of the geodatabase; all networks in one geodatabase share it.
-The travel modes do not use the hierarchy, so routes stay exact; it is there for clients and
-services that ask for it.
+Only **Driving With Hierarchy** uses the hierarchy; every other mode solves exactly, and the
+hierarchy is there for that mode and for clients and services that ask for it.
 
 | Travel mode | Type | Impedance | Restrictions | U-turns | Hierarchy |
 |---|---|---|---|---|---|
-| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed, Driving: Avoid Private Roads, Driving: Avoid Unpaved Roads | at dead ends and intersections | yes |
-| Driving Distance | Automobile | Length (time: DriveTime) | as Driving | at dead ends and intersections | yes |
+| Driving | Automobile | DriveTime | Driving: Oneway, Driving: Not Allowed, Driving: Avoid Private Roads, Driving: Avoid Unpaved Roads | at dead ends and intersections | no |
+| Driving Distance | Automobile | Length (time: DriveTime) | as Driving | at dead ends and intersections | no |
 | Walking | Walk | WalkTime | Walking: Not Allowed, Walking: Avoid Private Roads, Walking: Avoid Stairways | allowed | no |
 | Cycling | Other | BikeTime | Cycling: Oneway, Cycling: Not Allowed, Cycling: Avoid Private Roads | at dead ends and intersections | no |
+| Driving Avoiding Highways | Automobile | DriveTime | as Driving, plus Driving: Avoid Limited Access Roads | at dead ends and intersections | no |
+| Driving With Hierarchy | Automobile | DriveTime | as Driving | at dead ends and intersections | yes |
 
-Driving modes use the hierarchy and walking does not, as in Esri's travel modes ("Driving travel
-modes use hierarchy, but walking modes don't", [ArcGIS Pro: Travel modes](https://pro.arcgis.com/en/pro-app/latest/help/analysis/networks/travel-modes.htm)),
-so through routes keep to main roads. Avoid usage values follow Esri's scale (avoid high 5,
+Esri's own driving modes use the hierarchy ([ArcGIS Pro: Travel modes](https://pro.arcgis.com/en/pro-app/latest/help/analysis/networks/travel-modes.htm)),
+which is faster but "may result in a solution with a slightly higher cost"
+([Hierarchy](https://pro.arcgis.com/en/pro-app/latest/help/analysis/networks/hierarchy.htm)).
+This toolbox keeps results exact by default: Driving, Driving Distance and Driving Avoiding
+Highways solve without it, and **Driving With Hierarchy** offers the faster solve. Avoid usage values follow Esri's scale (avoid high 5,
 avoid medium 2).
+
+### Alternative routes
+
+Two modes give a different route between the same points, as the travel modes of ArcGIS Online
+do ([Configure travel modes](https://doc.esri.com/en/arcgis-online/latest/reference/travel-modes.html)):
+**Driving Avoiding Highways** uses Esri's *Avoid Limited Access Roads* restriction, and
+**Driving With Hierarchy** prefers higher-order streets, as Esri's hierarchy modes do, which
+often gives a route along main roads that differs from the exact one.
+
+A routing service can also find an alternative to any route without changes to the network:
+solve again with the first route as a **scaled-cost line barrier** (`BarrierType` 1, for example
+`ScaledTimeFactor` 3), which makes the streets of the first route slower, so the solver looks
+for another way ([ArcGIS Pro: Route input data types, LineBarriers](https://pro.arcgis.com/en/pro-app/latest/arcpy/network-analyst/route-input-data-types.htm)).
+The reported time of that route includes the scaling on streets it still shares with the first.
+`tests/arcgis/alternatives_test.py` checks both approaches in ArcGIS Pro.
 
 ## Barriers and traffic control
 
@@ -201,7 +303,7 @@ Sources:
 - Generic is the OSRM car profile: traffic signals 2 s, stop 2 s, give way 1 s
   ([profiles/lib/obstacles.lua](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/lib/obstacles.lua)),
   gates 60 s (`barrier_penalties` in
-  [profiles/car.lua](https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/car.lua)),
+  [profiles/car.lua](https://github.com/Project-OSRM/osrm-backend/blob/c694f3e9cf8c389b7fe20fdc3740ca91aca91618/profiles/car.lua)),
   nothing at an unsignalised crossing.
 - A signalised pedestrian crossing is delayed like a traffic signal, as in BRouter's car profile
   ([OSM wiki: Tag:crossing=traffic_signals](https://wiki.openstreetmap.org/wiki/Tag:crossing%3Dtraffic_signals)).

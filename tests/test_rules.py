@@ -1,4 +1,5 @@
 import pytest
+
 from osm2network import rules
 
 
@@ -11,6 +12,7 @@ def test_maxspeed_parsing():
     assert rules.parse_maxspeed("SA:urban") == 50
     assert rules.parse_maxspeed("SA:rural") == 120
     assert rules.parse_maxspeed("DE:urban") == 50
+    assert rules.parse_maxspeed("ZZ:motorway") == 130
     assert rules.parse_maxspeed("walk") == 6
     assert rules.parse_maxspeed("none") is None
     assert rules.parse_maxspeed("signals") is None
@@ -50,30 +52,51 @@ def test_modes():
 
 
 def test_car_speed():
+    # Generic uses OSRM class defaults and 0.8 x maxspeed (speed_reduction), none 140
     assert rules.car_speed({"highway": "primary"}) == 65
-    # a tagged maxspeed gives 0.8 x maxspeed, up or down from the class default
     assert rules.car_speed({"highway": "primary", "maxspeed": "50"}) == 40
-    assert rules.car_speed({"highway": "motorway", "maxspeed": "120"}) == 110.4  # 0.92 from 100 km/h
-    # ... capped by the class ceiling (mistags such as maxspeed=90 on a residential street)
-    assert rules.car_speed({"highway": "primary", "maxspeed": "140"}) == 90
-    assert rules.car_speed({"highway": "trunk", "maxspeed": "100"}) == 92
-    assert rules.car_speed({"highway": "residential", "maxspeed": "90"}, "Saudi Arabia") == 40
-    assert rules.car_speed({"highway": "motorway", "maxspeed": "none"}) == 120
+    assert rules.car_speed({"highway": "motorway", "maxspeed": "120"}) == 96
+    assert rules.car_speed({"highway": "trunk", "maxspeed": "100"}) == 80
+    assert rules.car_speed({"highway": "primary", "maxspeed": "140"}) == 112
+    assert rules.car_speed({"highway": "motorway", "maxspeed": "none"}) == 112
     assert rules.car_speed({"highway": "primary", "maxspeed:forward": "60", "maxspeed:backward": "50"}) == 40
     assert rules.car_speed({"highway": "service", "service": "parking_aisle"}) == 7.5
-    assert rules.car_speed({"highway": "primary", "junction": "roundabout"}) == 25
+    assert rules.car_speed({"highway": "living_street", "maxspeed": "5"}) == 4
+    assert rules.car_speed({"highway": "service", "service": "driveway", "maxspeed": "5"}) == 2
+    # OSRM has no roundabout rule
+    assert rules.car_speed({"highway": "primary", "junction": "roundabout"}) == 65
     assert rules.car_speed({"highway": "footway"}) == 0
 
 
 def test_saudi_profile():
+    # OpenStreetMapSpeeds SA table, by area class, as Valhalla assigns it; maxspeed is not used
     sa = "Saudi Arabia"
-    assert rules.car_speed({"highway": "primary"}, sa) == 55
-    assert rules.car_speed({"highway": "primary", "maxspeed": "80"}, sa) == 64
-    assert rules.car_speed({"highway": "trunk", "maxspeed": "SA:rural"}, sa) == 100  # 0.92 x 120 = 110.4, ceiling 100
+    assert rules.car_speed({"highway": "primary"}, sa) == 66                       # rural
+    assert rules.car_speed({"highway": "primary"}, sa, area="suburban") == 44
+    assert rules.car_speed({"highway": "primary"}, sa, area="urban") == 30
+    assert rules.car_speed({"highway": "primary", "maxspeed": "80"}, sa, area="urban") == 30
+    assert rules.car_speed({"highway": "trunk", "maxspeed": "SA:rural"}, sa) == 85
+    assert rules.car_speed({"highway": "residential", "maxspeed": "90"}, sa) == 17
+    assert rules.car_speed({"highway": "motorway"}, sa) == 113
+    assert rules.car_speed({"highway": "living_street"}, sa, area="urban") == 16   # a residential road
+    assert rules.car_speed({"highway": "primary", "junction": "roundabout"}, sa, area="urban") == 25
+    assert rules.car_speed({"highway": "motorway_link"}, sa, area="urban") == 56   # turning link
+    assert rules.car_speed({"highway": "motorway_link", "destination": "Dammam"}, sa, area="urban") == 62
+    assert rules.car_speed({"highway": "service", "service": "parking_aisle"}, sa, area="urban") == 16
+    # a null in the SA table falls back to the world table
+    assert rules.car_speed({"highway": "service", "service": "driveway"}, sa, area="urban") == 11
+    assert rules.car_speed({"highway": "primary", "surface": "sand"}, sa) == 20
     assert rules.car_speed({"highway": "primary"}, "unknown profile") == 65
-    for table in rules.SPEED_PROFILES.values():
-        assert set(table) == set(rules.SPEED_PROFILES[rules.DEFAULT_PROFILE])
-        assert all(0 < d <= c for d, c in table.values())
+    assert rules.area(sa, 5) == "rural" and rules.area(sa, 6) == "suburban" and rules.area(sa, 11) == "urban"
+    assert rules.area("Generic", 8) == "rural" and rules.area("Generic", 9) == "urban"
+    for profile in rules.SPEED_PROFILES:
+        for area in ("rural", "suburban", "urban"):
+            assert all(rules.car_speed({"highway": h}, profile, area=area) > 0 for h in rules.OSRM_SPEEDS)
+    for t in rules.MEASURED_SPEEDS.values():
+        for div in ("rural", "suburban", "urban"):
+            assert len(t[div]["way"]) == 8 and len(t[div]["roundabout"]) == 8
+            assert len(t[div]["link_exiting"]) == 5 and len(t[div]["link_turning"]) == 5
+    assert set(rules.VALHALLA_CLASS) == set(rules.OSRM_SPEEDS)
 
 
 def test_tags_cover_rule_keys():
@@ -91,18 +114,79 @@ def test_is_routable():
     assert not rules.is_routable({"highway": "proposed"})
 
 
-def test_parse_maxspeed_country_zone_codes():
-    assert rules.parse_maxspeed("GB:nsl_single") == pytest.approx(60 * 1.609344)
-    assert rules.parse_maxspeed("GB:nsl_dual") == pytest.approx(70 * 1.609344)
-    assert rules.parse_maxspeed("GB:motorway") == pytest.approx(70 * 1.609344)
-    assert rules.parse_maxspeed("GB:urban") == pytest.approx(30 * 1.609344)
-    assert rules.parse_maxspeed("DE:urban") == 50
-    assert rules.parse_maxspeed("DE:rural") == 100
-    assert rules.parse_maxspeed("DE:zone30") == 30
-    assert rules.parse_maxspeed("FR:rural") == 80
-    assert rules.parse_maxspeed("FR:motorway") == 130
-    assert rules.parse_maxspeed("RU:urban") == 60
-    assert rules.parse_maxspeed("RU:motorway") == 110
-    # Semicolon-separated list returns the lowest speed.
-    assert rules.parse_maxspeed("GB:nsl_dual;GB:nsl_single") == pytest.approx(60 * 1.609344)
-    assert rules.parse_maxspeed("DE:rural;FR:rural") == 80
+def test_limited_access():
+    from osm2network import rules as R
+    assert R.is_limited_access({"highway": "motorway"})
+    assert R.is_limited_access({"highway": "motorway_link"})
+    assert R.is_limited_access({"highway": "trunk", "motorroad": "yes"})
+    assert not R.is_limited_access({"highway": "trunk"})
+
+
+def test_urban_factor_only_on_untagged_roads():
+    # Valhalla urban speed over default speed per class (speed_assigner.h, graph.lua)
+    assert rules.car_speed({"highway": "primary"}, area="urban") == round(65 * 57 / 75, 2)
+    assert rules.car_speed({"highway": "primary", "maxspeed": "60"}, area="urban") == rules.car_speed(
+        {"highway": "primary", "maxspeed": "60"})
+    assert rules.car_speed({"highway": "motorway_link"}, area="urban") == round(45 * 0.8 / 0.85, 2)
+    # links of lower classes, living streets and slow service roads keep their speed
+    for t in ({"highway": "secondary_link"}, {"highway": "living_street"},
+              {"highway": "service", "service": "parking_aisle"}):
+        assert rules.car_speed(t, area="urban") == rules.car_speed(t)
+
+
+def test_country_zone_codes():
+    from osm2network import rules as R
+    assert round(R.parse_maxspeed("GB:nsl_single"), 1) == 96.6   # 60 mph
+    assert round(R.parse_maxspeed("GB:nsl_dual"), 1) == 112.7    # 70 mph
+    assert R.parse_maxspeed("DE:rural") == 100 and R.parse_maxspeed("FR:rural") == 80
+    # maxspeed=national with the zone in maxspeed:type (common in the United Kingdom)
+    assert round(R.maxspeed({"maxspeed": "national", "maxspeed:type": "GB:nsl_single"}), 1) == 96.6
+    assert R.maxspeed({"source:maxspeed": "DE:urban"}) == 50
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("DE:zone20", 20),
+    ("DE:zone30", 30),
+    ("DE:bicycle_road", 30),
+    ("DE:living_street", 6),
+    ("FR:zone30", 30),
+    ("RU:urban", 60),
+    ("RU:rural", 90),
+    ("RU:motorway", 110),
+    ("RU:living_street", 20),
+    ("  gB:NSL_SINGLE  ", 96.56064),
+    ("GB:motorway", 112.65408),
+    ("GB:nsl_dual; GB:nsl_single", 96.56064),
+    ("GB:nsl_dual;60 mph", 96.56064),
+    ("DE:rural;80", 80),
+    ("RU:urban; FR:zone30", 30),
+    ("ZZ:rural", 90),
+])
+def test_country_maxspeed_codes(value, expected):
+    assert rules.parse_maxspeed(value) == pytest.approx(expected)
+
+
+def test_country_speed_precedence():
+    assert rules.parse_maxspeed("DE:living_street") == rules.parse_maxspeed("walk")
+    assert rules.parse_maxspeed("ZZ:zone30") is None
+    assert rules.parse_maxspeed("GB:unknown") is None
+    assert rules.maxspeed({"maxspeed:type": "DE:zone20"}) == 20
+    assert rules.maxspeed({"source:maxspeed": "RU:motorway"}) == 110
+    assert rules.maxspeed({"maxspeed": "130", "maxspeed:type": "RU:motorway"}) == 130
+    assert rules.maxspeed({"maxspeed:forward": "25", "maxspeed:type": "FR:zone30"}) == 25
+
+
+@pytest.mark.parametrize(("highway", "code", "expected"), [
+    ("trunk", "GB:nsl_single", 77.25),
+    ("trunk", "DE:rural", 80),
+    ("primary", "RU:urban", 48),
+    ("residential", "DE:living_street", 4.8),
+])
+def test_country_maxspeed_changes_car_speed(highway, code, expected):
+    assert rules.car_speed({"highway": highway, "maxspeed": code}, "Generic") == pytest.approx(expected)
+
+
+def test_zone_limit_and_access_are_separate():
+    tags = {"highway": "residential", "maxspeed:type": "DE:bicycle_road", "motor_vehicle": "no"}
+    assert rules.maxspeed(tags) == 30
+    assert not rules.modes(tags)[0]

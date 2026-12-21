@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 
-from . import osmxml, pbf, rules
+from . import density, osmxml, pbf, rules
 
 __all__ = ["Edge", "Barrier", "Turn", "read_osm", "read_extras", "build_edges", "build_turns",
            "keep_largest_components", "FIELDS", "BARRIER_FIELDS", "TURN_FIELDS"]
@@ -38,6 +38,7 @@ FIELDS = [
     ("roundabout", "SHORT", None, "Roundabout"),
     ("unpaved", "SHORT", None, "Unpaved"),
     ("toll", "SHORT", None, "Toll road"),
+    ("limited", "SHORT", None, "Limited access road"),
     ("name_ar", "TEXT", 255, "Name (Arabic)"),
     ("name_en", "TEXT", 255, "Name (English)"),
     ("lang_ar", "TEXT", 8, "Language of name_ar"),
@@ -45,7 +46,7 @@ FIELDS = [
 ]
 FIELD_NAMES = [f[0] for f in FIELDS]
 # fields added after v0.1.0; Update OSM Network Dataset works without them
-NEWER_FIELDS = ("car_prv", "foot_prv", "bike_prv", "roundabout", "unpaved", "toll",
+NEWER_FIELDS = ("car_prv", "foot_prv", "bike_prv", "roundabout", "unpaved", "toll", "limited",
                 "name_ar", "name_en", "lang_ar", "lang_en")
 
 
@@ -114,8 +115,19 @@ def read_osm(path, log=print, extra_tags=()):
     return ways, ids, lons, lats
 
 
-def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rules.DEFAULT_PROFILE):
-    """Yield Edge objects, split at shared nodes (and at split_at node ids), with per-mode times."""
+def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rules.DEFAULT_PROFILE,
+                urban_density=rules.URBAN_DENSITY_DEFAULT):
+    """Yield Edge objects, split at shared nodes (and at split_at node ids), with per-mode times.
+
+    The car speed of an edge depends on the area class of its first node (rules.area), as
+    Valhalla uses the density of the node an edge leaves. Generic: with urban_density, a way
+    without maxspeed gets the urban speed (rules.URBAN_FACTORS) in urban areas. Measured
+    profiles (Saudi Arabia) always use the rural, suburban or urban table.
+    """
+    measured = rules.uses_density(profile)
+    use_density = (urban_density or measured) and len(ids)
+    rel = density.relative_density(ways, ids, lons, lats) if use_density else None
+    areas = [rules.area(profile, d) for d in range(density.MAX_RELATIVE + 1)]
     # how often each node is used: ends count twice so ways always split there
     all_refs = []
     for _, _, refs in ways:
@@ -141,6 +153,12 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rul
         (car, foot, bike), prv = rules.access(tags)
         car_kph = rules.car_speed(tags, profile) if car else 0
         ms = rules.maxspeed(tags)
+        speeds = None
+        if rel is not None and car and (measured or (ms is None and tags["highway"] in rules.URBAN_FACTORS)):
+            speeds = {"rural": car_kph, "urban": rules.car_speed(tags, profile, area="urban")}
+            if measured:
+                speeds["suburban"] = rules.car_speed(tags, profile, area="suburban")
+        kph = car_kph
         ow = rules.oneway(tags)
         bow = rules.oneway(tags, for_bike=True)
         seg, seg_ids = [], []
@@ -149,16 +167,19 @@ def build_edges(ways, ids, lons, lats, min_length=0.01, split_at=(), profile=rul
             if not found[i]:
                 # missing node (clipped extract): end the current piece here
                 if len(seg) >= 2:
-                    yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
+                    yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, kph, ms, ow, bow, min_length, prv)
                 seg, seg_ids = [], []
                 continue
+            if not seg:
+                kph = speeds[areas[rel[pos[i]]]] if speeds else car_kph
             seg.append((float(lons[pos[i]]), float(lats[pos[i]])))
             seg_ids.append(int(refs[i]))
             if i > 0 and cnt[i] >= 2 and len(seg) >= 2:
-                yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
+                yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, kph, ms, ow, bow, min_length, prv)
                 seg, seg_ids = [seg[-1]], [seg_ids[-1]]
+                kph = speeds[areas[rel[pos[i]]]] if speeds else car_kph
         if len(seg) >= 2:
-            yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv)
+            yield from _emit(seg, seg_ids, wid, tags, car, foot, bike, kph, ms, ow, bow, min_length, prv)
 
 
 def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_length, prv):
@@ -181,6 +202,7 @@ def _emit(seg, seg_ids, wid, tags, car, foot, bike, car_kph, ms, ow, bow, min_le
         minutes(rules.WALK_SPEED) if foot else None,
         minutes(bike) if bike else None,
         int(rules.is_roundabout(tags)), int(bool(rules.unpaved(tags))), int(rules.is_toll(tags)),
+        int(rules.is_limited_access(tags)),
         name_ar, name_en, "ar" if name_ar else None, "en" if name_en else None,
     )
     yield Edge(list(seg), values, (seg_ids[0], seg_ids[-1]))
@@ -498,6 +520,16 @@ def read_extras(path, ways, log=print, profile=rules.DEFAULT_PROFILE, nodes=None
     return barriers, restrictions
 
 
+TURN_POINT_M = 1.0  # distance of a turn's first and last vertex from its junction
+
+
+def turn_point(a, b):
+    """The point TURN_POINT_M from a towards b (at most halfway), in lon/lat."""
+    length = haversine(a[0], a[1], b[0], b[1])
+    f = 0.5 if length <= 2 * TURN_POINT_M else TURN_POINT_M / length
+    return (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+
+
 def build_turns(edges, restrictions, log=print):
     """Turn restriction relations -> two-edge Turn objects on the built edges.
 
@@ -518,9 +550,16 @@ def build_turns(edges, restrictions, log=print):
             at.setdefault(n, []).append(e)
 
     def near(e, via):
-        """Middle of the segment of e that touches the via node (never another junction)."""
+        """A point on the segment of e that touches the via node, TURN_POINT_M from the node.
+
+        Never another junction (at most half the segment). Not the middle of a long segment:
+        a point interpolated in longitude/latitude leaves the projected straight segment by
+        more than the XY tolerance once the segment is a few hundred meters long, and the
+        network then cannot snap the turn ("The first/last vertex could not be snapped to a
+        network edge", seen on 4 of 1,620 Saudi Arabia restrictions).
+        """
         a, b = (e.coords[-1], e.coords[-2]) if e.ends[1] == via else (e.coords[0], e.coords[1])
-        return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+        return turn_point(a, b)
 
     def via_xy(e, via):
         return e.coords[-1] if e.ends[1] == via else e.coords[0]

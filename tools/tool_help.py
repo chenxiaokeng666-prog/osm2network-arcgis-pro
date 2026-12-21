@@ -31,11 +31,15 @@ _KEEP = ("Keep only the largest connected network for each travel mode. When che
          "fail. Uncheck it to keep every road open as tagged in OpenStreetMap.",
          "Boolean. True (default) closes, per travel mode, the roads outside its largest strongly "
          "connected network. False keeps every road as tagged.")
-_PROFILE = ("The car speed profile used where a road has no usable maxspeed tag. Generic uses default "
-            "speeds per road class adapted from the OSRM car profile; Saudi Arabia uses speeds typical "
-            "of Saudi roads. Tagged speed limits always take precedence.",
-            "String. One of the profile names in the dialog list, for example \"Generic\" (default) or "
-            "\"Saudi Arabia\".")
+_PROFILE = ("Generic uses 80% of the tagged speed limit or a default speed per road class from OSRM. "
+            "Saudi Arabia estimates speed from OpenStreetMapSpeeds measurements by road class and "
+            "area, even where a speed limit is tagged. Both profiles keep the limit in maxspeed_kph.",
+            'String. Choose "Generic" (default) or "Saudi Arabia".')
+_URBAN = ("In Generic, lower the default speed of roads without a maxspeed tag in urban areas. "
+          "For example, urban primary roads use 76% of the class default. Uncheck to use the "
+          "class default everywhere. Saudi Arabia always uses rural, suburban and urban speeds.",
+          "Boolean. True (default) reduces speeds on untagged urban roads in Generic. "
+          "False disables this adjustment. Saudi Arabia ignores this setting.")
 _TRAFFIC = ("Typical time-of-day traffic for the Driving travel mode, from a CSV that you supply. Leave it "
             "empty (the default) for free-flow times. The CSV has the columns day (Sunday..Saturday), hour "
             "(0..23, local time) and speed_factor (0 to 1, observed speed / free-flow speed), or congestion_pct "
@@ -48,6 +52,11 @@ _TRAFFIC = ("Typical time-of-day traffic for the Driving travel mode, from a CSV
 _TZ = ("The time zone of the roads, as a Windows time zone name. It is stored in the network's time "
        "zone table, so times of day in analyses (and routing services) are read in local time. "
        "Default: UTC.", None)
+_SIDE = ("The side of the road that traffic keeps to. Right (the default) for most countries; Left for "
+         "countries such as the United Kingdom, Japan, Australia and India. With Left the turn delays "
+         "of right and left turns are swapped, because the turn across oncoming traffic is then the "
+         "right turn.",
+         "String. Right (default) or Left.")
 _GDB = ("An existing geodatabase to write to: a file geodatabase (create one in the Catalog pane: "
         "right-click a folder > New > File Geodatabase) or an enterprise geodatabase connection "
         "(.sde) whose user can create feature datasets. In an enterprise geodatabase the feature "
@@ -95,6 +104,8 @@ TOOLS = {
             "out_network": ("The network dataset that was created and built.", None),
             "speed_profile": _PROFILE,
             "traffic_profiles": _TRAFFIC,
+            "driving_side": _SIDE,
+            "urban_density": _URBAN,
         },
         "examples": [(
             "CreateOSMNetworkDataset example (stand-alone script)",
@@ -114,9 +125,15 @@ TOOLS = {
             "Stop any service that uses the network before you run the tool: the roads are replaced "
             "and the network is rebuilt in place.",
             "Use an OSM file that covers the same area as the original one.",
-            "In an enterprise geodatabase the roads are replaced in an edit session on the version "
-            "of the connection (traditional versioning); reconcile, post and compress as usual "
-            "afterwards.",
+            "In an enterprise geodatabase the Rebuild method (default) unregisters the feature "
+            "dataset as versioned (edits of the Default version are compressed to the base tables), "
+            "recreates the network from its own template, builds it in full and registers it as "
+            "versioned again. It needs an exclusive lock and stops if the geodatabase has versions "
+            "other than Default. On Riyadh it took 16 minutes, with routes identical to a new network.",
+            "The In place method replaces the roads in an edit session on the version of the "
+            "connection and builds incrementally, without an exclusive lock, but deletes the old "
+            "roads row by row: on Riyadh the delete alone took over 45 minutes. Reconcile, post and "
+            "compress as usual afterwards.",
             "Requires the Network Analyst extension.",
         ],
         "tags": ["update", "refresh", "network dataset", "OpenStreetMap"],
@@ -128,6 +145,11 @@ TOOLS = {
             "keep_connected": _KEEP,
             "out_network": ("The updated network dataset.", None),
             "speed_profile": _PROFILE,
+            "urban_density": _URBAN,
+            "update_method": ("How to update a network in an enterprise geodatabase: Rebuild (fast, "
+                              "needs an exclusive lock: stop services first) or In place (no "
+                              "exclusive lock, much slower). Ignored for file geodatabases.",
+                              None),
         },
         "examples": [(
             "UpdateOSMNetworkDataset example (stand-alone script)",
@@ -171,8 +193,13 @@ TOOLS = {
                    "network.",
         "usage": [
             "The report covers names in Arabic and English, speed limits, lanes and one-way tags per "
-            "road class, islands and one-way traps, dead ends, and roads that stop just short of "
-            "another road.",
+            "road class, islands and one-way traps, dead ends, roads that stop just short of "
+            "another road, roads that cross on the same level without a shared node, turn "
+            "restriction relations that routers cannot use, and one-way roads that make a trip take "
+            "more than twice as long one way as back.",
+            "The checks follow the OpenStreetMap wiki pages Key:oneway, Key:layer and "
+            "Relation:restriction. Every point is a candidate to review on the ground or on imagery, "
+            "not an automatic fix.",
             "It reads the OSM file only; no network dataset or extension is needed.",
             "Optionally writes each problem as a point (WGS 84) so you can find and fix it in "
             "OpenStreetMap, and the report as a Markdown or text file.",
@@ -240,6 +267,7 @@ TOOLS = {
             "keep_connected": _KEEP,
             "out_roads": ("The road feature class that was written.", None),
             "speed_profile": _PROFILE,
+            "urban_density": _URBAN,
         },
         "examples": [(
             "ImportOSMRoads example (stand-alone script)",
@@ -289,6 +317,7 @@ TOOLS = {
             "time_zone": _TZ,
             "out_network": ("The network dataset that was created and built.", None),
             "traffic_profiles": _TRAFFIC,
+            "driving_side": _SIDE,
         },
         "examples": [(
             "BuildOSMNetworkDataset example (stand-alone script)",

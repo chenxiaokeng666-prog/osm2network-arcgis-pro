@@ -7,7 +7,7 @@
 </p>
 
 [![CI](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/iiiMohammed/osm2network-arcgis-pro/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v0.1.1-2ea44f)](https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/latest)
+[![Release](https://img.shields.io/github/v/release/iiiMohammed/osm2network-arcgis-pro)](https://github.com/iiiMohammed/osm2network-arcgis-pro/releases/latest)
 [![ArcGIS Pro](https://img.shields.io/badge/ArcGIS%20Pro-3.x%20%28tested%203.7%20%7C%203.8%29-2c7ac9)](#requirements)
 [![Network Analyst](https://img.shields.io/badge/Extension-Network%20Analyst-2c7ac9)](#requirements)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776ab?logo=python&logoColor=white)](#requirements)
@@ -24,12 +24,12 @@ routing service.
 - **Create and update.** *Create OSM Network Dataset* builds a network in one run;
   *Update OSM Network Dataset* reloads it from a newer extract and keeps its name and travel modes,
   so maps and services that use it keep working.
-- **Routable out of the box.** Car, foot and bicycle access, one-way streets, speeds from OSM
-  tags, and travel modes with sensible defaults.
+- **Routing rules.** The network uses access tags, one-way streets, turn restrictions and
+  [speed profiles](docs/data-model.md#speeds) to estimate travel times.
 - **Built for the Pro version you run.** The network is created from a template that your own
   ArcGIS Pro exports, so it follows that version's schema.
-- **Checked.** *Check OSM Network* solves random routes for every travel mode and reports how many
-  succeed.
+- **Checked.** *Check OSM Network* solves random driving, walking and cycling routes and
+  reports how many succeed.
 
 ![Driving route across Al Khobar on the generated network](docs/images/map-route-driving.png)
 
@@ -51,6 +51,8 @@ screenshots: install, get OSM data, create, check, route and update.
 ## Contents
 
 - [Requirements](#requirements)
+- [Tested geodatabases](#tested-geodatabases)
+- [Licensing](#licensing)
 - [Quick start](#quick-start)
 - [Tools](#tools)
 - [Results on Al Khobar](#results-on-al-khobar)
@@ -65,9 +67,62 @@ screenshots: install, get OSM data, create, check, route and update.
 | | |
 |---|---|
 | ArcGIS Pro | 3.x, tested on 3.7 and 3.8 |
-| Licence | Any level for the import; the **Network Analyst** extension to create, update, build and check the network |
+| Licence | Basic for a file geodatabase, Standard for an enterprise geodatabase; the **Network Analyst** extension to create, update, build and check the network (see [Licensing](#licensing)) |
 | Input | An OpenStreetMap extract, `.osm.pbf` (recommended) or `.osm` XML |
 | Disk and memory | A small city needs a few MB. A large country needs several GB of memory; clip the extract to your area first |
+
+## Tested geodatabases
+
+The toolbox writes to a file geodatabase or to an enterprise geodatabase through a database
+connection (`.sde`). These combinations were tested with the Al Khobar extract: Create OSM Network
+Dataset, Check OSM Network (30 random routes per travel mode, all solved) and Update OSM Network
+Dataset followed by another check.
+
+| Geodatabase | DBMS and version | Geodatabase release | ArcGIS Pro | Create | Check | Update |
+|---|---|---|---|---|---|---|
+| File geodatabase | (none) | (file) | 3.8 | Passed | Passed | Passed |
+| File geodatabase | (none) | (file) | 3.7 | Passed (Monaco) | Passed (Monaco) | Not tested |
+| Enterprise | PostgreSQL 18.7 with PostGIS 3.7.0 | 12.2 | 3.8 | Passed | Passed | Passed |
+| Enterprise | Microsoft SQL Server 2022 (16.0, CU27) | 12.2 | 3.8 | Passed | Passed | Passed |
+| Enterprise | Oracle AI Database 26ai Free (23.26.3) | 12.2 | 3.8 | Passed | Passed | Passed |
+
+Other DBMS versions and geodatabase releases that ArcGIS Pro supports should work but have not
+been tested. In an enterprise geodatabase the feature dataset is registered as traditional
+versioned after the first build; see [Enterprise geodatabases](docs/enterprise-geodatabases.md).
+
+## Licensing
+
+| Tool | Network Analyst | ArcGIS Pro level, file geodatabase | ArcGIS Pro level, enterprise geodatabase |
+|---|---|---|---|
+| Check OSM Data Quality | no | Basic | Standard to save the problems in it |
+| 1. Download OSM Extract | no | Basic | (writes a file) |
+| 2. Import OSM Roads | no | Basic | Standard |
+| 3. Add OSM Attribute Indexes | no | Basic | Basic |
+| 4. Build OSM Network Dataset, Create OSM Network Dataset | yes | Basic | Standard |
+| Update OSM Network Dataset | yes | Basic | Standard |
+| Check OSM Network | yes | Basic | Standard to save the routes in it |
+| Publish OSM Routing Services | yes | Basic | Basic |
+
+Where these come from in the Esri documentation:
+
+- The **Network Analyst** extension is required at every license level by
+  [Create Network Dataset](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/create-network-dataset.htm),
+  [Create Network Dataset From Template](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/create-network-dataset-from-template.htm),
+  [Build Network](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/build-network.htm) and
+  [Dissolve Network](https://pro.arcgis.com/en/pro-app/latest/tool-reference/network-analyst/dissolve-network.htm). The toolbox also needs it to solve
+  routes (Check OSM Network) and to share network analysis services. The tools that need it are
+  turned off in ArcGIS Pro when the extension is not available.
+- **Standard** (or Advanced) is required to create or delete feature classes, feature datasets,
+  tables or other items in an enterprise geodatabase
+  ([ArcGIS Pro license levels](https://pro.arcgis.com/en/pro-app/latest/get-started/license-levels.htm), "Create enterprise geodatabases and modify schema"), and by
+  [Register As Versioned](https://pro.arcgis.com/en/pro-app/latest/tool-reference/data-management/register-as-versioned.htm) (Basic: No), which Create and
+  Update use in an enterprise geodatabase. In a file geodatabase every tool runs with Basic.
+- **Publishing** also needs the Network Analyst extension licensed on the ArcGIS Server site that
+  hosts the services ([Publish routing services](https://enterprise.arcgis.com/en/server/latest/develop/windows/publishing-routing-services.htm));
+  see [Publish routing services](docs/publish-routing-services.md).
+
+Testing used ArcGIS Pro Advanced with Network Analyst. The Basic and Standard columns follow the
+Esri licensing pages above and have not been run separately.
 
 ## Quick start
 
@@ -92,7 +147,7 @@ screenshots: install, get OSM data, create, check, route and update.
 | **Update OSM Network Dataset** | Reloads the roads of an existing network from a newer OSM file and rebuilds it; names, attributes and travel modes stay the same | yes |
 | **Check OSM Network** | Solves random routes per travel mode and reports the success rate; can save the routes | yes |
 | **Publish OSM Routing Services** | Checks a network against what ArcGIS Enterprise routing services need, then publishes it as your portal's routing services or writes a service definition (.sd) with the network analysis capability | yes |
-| **Check OSM Data Quality** | Reports name (Arabic and English), speed limit, lane and one-way coverage, islands, dead ends and near misses in an OSM file; can save the problems as points | no |
+| **Check OSM Data Quality** | Reports name (Arabic and English), speed limit, lane and one-way coverage, islands, dead ends, near misses, crossings without a shared node, broken turn restrictions and suspect one-way roads in an OSM file; can save the problems as points | no |
 | **Step by step** > **1. Download OSM Extract** | Downloads an `.osm.pbf` file from a URL | no |
 | **Step by step** > **2. Import OSM Roads** | Reads the OSM file and writes a routable road feature class | no |
 | **Step by step** > **3. Add OSM Attribute Indexes** | Indexes the fields the network reads | no |
@@ -187,14 +242,20 @@ How the tools work inside is in [docs/how-it-works.md](docs/how-it-works.md).
   Enterprise portal's routing services (Map Viewer directions and analysis, Route, Service Area,
   Closest Facility and more), or to write a service definition for any ArcGIS Server site. See
   [Publish routing services](docs/publish-routing-services.md).
+- **Calling the services:** results are exact by default; a request can ask for the faster
+  hierarchy (travel mode **Driving With Hierarchy**) or generalized service area polygons. Speed
+  and accuracy of each option and example requests for every solver:
+  [Using the routing services](docs/using-routing-services.md).
 
 ## Limitations
 
-- Traffic, traffic signal delays and time-dependent access (`access:conditional`,
-  `opening_hours`) are not modelled.
-- Speeds come from a per-country profile (Generic or Saudi Arabia): 0.8 × `maxspeed` (0.92 from 100 km/h) where it is
-  tagged, a default per road class elsewhere. Add your country in
-  [`osm2network/rules.py`](osm2network/rules.py).
+- Signal delays are estimates. [Traffic profiles](docs/traffic-profiles.md) use a CSV you
+  supply. The toolbox does not include live traffic or evaluate time-dependent access
+  (`access:conditional`, `opening_hours`).
+- [Car speeds](docs/data-model.md#speeds) estimate travel time. Generic uses 80% of a tagged
+  speed limit or an OSRM road class default. Saudi Arabia uses OpenStreetMapSpeeds measurements
+  by road class and area, even when a speed limit is tagged. Both retain the original limit
+  in `maxspeed_kph` when available.
 - No elevation: connectivity is by shared OSM nodes, so bridges and tunnels connect only where
   OSM says they do.
 - The built-in readers are pure Python. Large countries take minutes and a lot of memory; clip
@@ -232,8 +293,10 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## Credits and data licence
 
-OSM2Network is an independent implementation for ArcGIS Pro. Default speeds are adapted from the
-[OSRM](https://github.com/Project-OSRM/osrm-backend) profiles.
+OSM2Network is an independent implementation for ArcGIS Pro. Generic uses defaults from
+[OSRM](https://github.com/Project-OSRM/osrm-backend). Saudi Arabia uses
+[OpenStreetMapSpeeds](https://github.com/OpenStreetMapSpeeds/schema) measurements and
+[Valhalla](https://github.com/valhalla/valhalla) road density classes. See [NOTICE](NOTICE).
 
 Map data in the screenshots and in the test extract is © OpenStreetMap contributors, available
 under the [Open Database License](https://www.openstreetmap.org/copyright). Networks you build
