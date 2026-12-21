@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The release badge in the README now shows the latest GitHub release automatically.
+
 ## [0.2.0] - 2026-12-21
 
 Choose a [car speed profile](docs/data-model.md#speeds) when creating or updating a network.
